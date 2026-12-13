@@ -6,8 +6,8 @@ A free Chrome extension that gives Canvas a calmer, faster home: one to-do list 
 
 | Browser | Download |
 |---|---|
-| **Chrome, Edge, Brave, Arc** | [⬇ Commons-for-Canvas.zip](https://github.com/mario-lindev/commons-for-canvas/releases/latest/download/Commons-for-Canvas.zip) |
-| **Firefox** | [⬇ Commons-for-Canvas-firefox.xpi](https://github.com/mario-lindev/commons-for-canvas/releases/latest/download/Commons-for-Canvas-firefox.xpi) |
+| **Chrome, Edge, Brave, Arc** | [⬇ Commons-for-Canvas.zip](https://github.com/mario-lindev/Commons/releases/latest/download/Commons-for-Canvas.zip) |
+| **Firefox** | [⬇ Commons-for-Canvas-firefox.xpi](https://github.com/mario-lindev/Commons/releases/latest/download/Commons-for-Canvas-firefox.xpi) |
 
 Both are rebuilt automatically every time the extension changes, so these links always give you the newest version.
 
@@ -22,7 +22,7 @@ Both are rebuilt automatically every time the extension changes, so these links 
 
 ## Install on Firefox
 
-Firefox only installs add-ons permanently once Mozilla has signed them. Which steps you follow depends on whether this repo's build is signed (the [latest release](https://github.com/mario-lindev/commons-for-canvas/releases/latest) says which).
+Firefox only installs add-ons permanently once Mozilla has signed them. Which steps you follow depends on whether this repo's build is signed (the [latest release](https://github.com/mario-lindev/Commons/releases/latest) says which).
 
 - **Signed build:** click the `.xpi` link above and choose **Add**. It updates itself whenever a new build is published.
 - **Unsigned build, regular Firefox:** download the `.xpi`, open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and pick the file. Firefox removes it when it restarts.
