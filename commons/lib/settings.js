@@ -100,7 +100,8 @@
     gpaWeights: {},              // old setting: only "none" is still read (now 0 credits); the level comes from the course name
     gpaPrior: { gpa: 0, credits: 0 },
     gradeGoals: {},              // { courseId: percent } goal per class
-    gpaGoal: 0,                  // term GPA goal, 0 = not set
+    gpaGoal: 0,                  // unweighted term GPA goal (up to 4), 0 = not set
+    gpaView: "uw",               // which GPA the trend shows: "uw" | "w"
     gpaTerms: [],                // [{ id, name, gpa, weighted, credits, auto, final }] one row per term, recorded as terms go by
     quickNote: "",
     whatIfGrades: true,

@@ -593,9 +593,11 @@
       const g = gpaSummary();
       const f = (n) => (n == null ? "—" : n.toFixed(2));
       stats.replaceChildren(
-        h("div", { class: "stat" }, h("span", {}, "This term"), h("strong", {}, f(r.gpa))),
-        h("div", { class: "stat" }, h("span", {}, "Unweighted (all on 4.0)"), h("strong", {}, f(r.unweighted))),
-        h("div", { class: "stat" }, h("span", {}, "Cumulative"), h("strong", {}, f(g.cumulative))));
+        h("div", { class: "stat" }, h("span", {}, "Unweighted, this term"), h("strong", {}, f(r.unweighted))),
+        h("div", { class: "stat" }, h("span", {}, "Weighted, this term"), h("strong", {}, f(r.gpa))),
+        h("div", { class: "stat stat--split" }, h("span", {}, "Cumulative"),
+          h("div", {}, h("strong", {}, f(g.w.cumulative)), h("span", {}, "Weighted")),
+          h("div", {}, h("strong", {}, f(g.uw.cumulative)), h("span", {}, "Unweighted"))));
     };
     paintStats();
     const termsBox = h("div", { class: "terms" });
@@ -604,17 +606,21 @@
       const save = (next) => Commons.save({ gpaTerms: next }).then(() => { paintTerms(); paintStats(); });
       termsBox.replaceChildren(
         h("table", { class: "table" },
-          h("thead", {}, h("tr", {}, h("th", {}, "Term"), h("th", {}, "GPA"), h("th", {}, "Credits"), h("th", {}, ""))),
+          h("thead", {}, h("tr", {}, h("th", {}, "Term"), h("th", {}, "Weighted"), h("th", {}, "Unweighted"), h("th", {}, "Credits"), h("th", {}, ""))),
           h("tbody", {}, ...terms.map((t, i) => {
             const live = t.auto && !t.final;
             const inp = (key, attrs) => {
               const el = h("input", { class: "input", value: t[key] ?? "", ...attrs });
-              el.addEventListener("change", () => { const next = terms.map((x) => ({ ...x })); next[i][key] = attrs.type === "number" ? Number(el.value) : el.value.trim() || t.name; save(next); });
+              el.addEventListener("change", () => { const next = terms.map((x) => ({ ...x })); next[i][key] = attrs.type === "number" ? (el.value === "" ? null : Math.max(0, Math.min(attrs.max ?? Infinity, Number(el.value)))) : el.value.trim() || t.name; save(next); });
               return el;
             };
             return h("tr", {},
               h("td", {}, inp("name", { type: "text", "aria-label": "Term name", style: { width: "100%" } })),
-              h("td", {}, live ? h("strong", {}, termGpa(t).toFixed(2)) : inp(t.weighted != null ? "weighted" : "gpa", { type: "number", min: 0, max: 5, step: 0.01, style: { width: "80px" }, "aria-label": `${t.name} GPA` })),
+              ...[["weighted", "w", 5], ["gpa", "uw", 4]].map(([key, view, max]) => {
+                const v = termGpa(t, view);
+                return h("td", {}, live ? h("strong", {}, v == null ? "—" : v.toFixed(2))
+                  : inp(key, { type: "number", min: 0, max, step: 0.01, placeholder: v == null ? "" : v.toFixed(2), style: { width: "80px" }, "aria-label": `${t.name} ${view === "w" ? "weighted" : "unweighted"} GPA` }));
+              }),
               h("td", {}, live ? String(t.credits) : inp("credits", { type: "number", min: 0, step: 0.5, style: { width: "80px" }, "aria-label": `${t.name} credits` })),
               h("td", { class: "terms__state" }, live ? h("span", { class: "muted small" }, "This term, updates itself")
                 : h("button", { class: "iconbtn", type: "button", "aria-label": `Remove ${t.name}`, onclick: () => save(terms.filter((_, j) => j !== i)) }, K.icon("trash", 15))));
@@ -622,7 +628,7 @@
         h("button", { class: "addrow-btn", type: "button", onclick: () => {
           const name = `Past term ${terms.filter((t) => !t.auto).length + 1}`;
           const cur = terms.findIndex((t) => t.auto && !t.final);
-          const next = [...terms]; next.splice(cur < 0 ? next.length : cur, 0, { id: `m${Date.now().toString(36)}`, name, gpa: 0, weighted: null, credits: 6, final: true });
+          const next = [...terms]; next.splice(cur < 0 ? next.length : cur, 0, { id: `m${Date.now().toString(36)}`, name, gpa: null, weighted: null, credits: 6, final: true });
           save(next);
         } }, K.icon("plus", 16), "Add a past term"));
     };
@@ -668,8 +674,11 @@
     const name = m >= 7 ? `Fall ${y}` : m <= 4 ? `Spring ${y}` : `Summer ${y}`;
     return { id: name, name, end: null };
   }
-  // Terms recorded here keep both numbers; a term typed in by hand has just the one.
-  const termGpa = (t) => Number(t.weighted ?? t.gpa);
+  // A term's weighted ("w") or unweighted ("uw") GPA. A past term with only one of them filled in uses it for both.
+  function termGpa(t, view) {
+    const v = view === "w" ? t.weighted ?? t.gpa : t.gpa ?? t.weighted;
+    return v == null || v === "" || !Number.isFinite(Number(v)) ? null : Math.min(view === "w" ? 5 : 4, Number(v));
+  }
   const round2 = (n) => (n == null ? null : Math.round(n * 100) / 100);
   function syncTerms() {
     const cfg = S();
@@ -704,18 +713,28 @@
   function gpaSummary() {
     const terms = syncTerms();
     const current = terms.find((t) => t.auto && !t.final) || null;
-    let sum = 0, credits = 0;
-    const trend = [];
-    for (const t of terms) {
-      const cr = Number(t.credits) || 0, gpa = termGpa(t);
-      if (!cr || !Number.isFinite(gpa)) continue;
-      sum += gpa * cr; credits += cr;
-      trend.push({ name: t.name, term: gpa, cum: sum / credits, current: t === current });
-    }
-    return { terms, current, cumulative: credits ? sum / credits : null, credits, trend };
+    const total = (view) => {
+      let sum = 0, credits = 0;
+      const trend = [];
+      for (const t of terms) {
+        const cr = Number(t.credits) || 0, gpa = termGpa(t, view);
+        if (!cr || gpa == null) continue;
+        sum += gpa * cr; credits += cr;
+        trend.push({ name: t.name, term: gpa, cum: sum / credits, current: t === current });
+      }
+      return { cumulative: credits ? sum / credits : null, credits, trend };
+    };
+    return { terms, current, w: total("w"), uw: total("uw") };
   }
 
-  function gpaTrendChart(trend, goal, W = 320, H = 132) {
+  const cumulativeText = (g) => `${g.w.cumulative.toFixed(2)} W · ${g.uw.cumulative.toFixed(2)} UW`;
+  // The goal is an unweighted GPA, so its line only shows on the unweighted trend.
+  const gpaGoal = () => Math.min(4, Number(S().gpaGoal) || 0);
+
+  function gpaTrendChart(ctx, summary, W = 320, H = 132) {
+    const view = S().gpaView === "w" ? "w" : "uw";
+    const { trend } = summary[view];
+    const goal = view === "uw" ? gpaGoal() : 0;
     if (!trend.length) return h("div", { class: "spark spark--empty" }, "Your trend starts once a class has a grade");
     const L = 14, R = W - 14, T = 22, B = H - 14;
     const vals = trend.flatMap((p) => [p.term, p.cum]).concat(goal ? [goal] : []);
@@ -738,32 +757,34 @@
       parts.push(K.svg("text", { x: x(i), y: y(p.term) - 10, class: "gt__val", "text-anchor": "middle" }, p.term.toFixed(2)));
     });
     return h("div", { class: "gt" },
-      K.svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `GPA by term: ${trend.map((p) => `${p.name} ${p.term.toFixed(2)}`).join(", ")}` }, parts),
+      K.svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${view === "w" ? "Weighted" : "Unweighted"} GPA by term: ${trend.map((p) => `${p.name} ${p.term.toFixed(2)}`).join(", ")}` }, parts),
       h("div", { class: "gt__axis", style: { justifyContent: trend.length === 1 ? "center" : "space-between" } }, ...trend.map((p) => h("span", {}, p.current ? `${p.name} (now)` : p.name))),
       h("div", { class: "gt__legend" },
         h("span", {}, h("i", { class: "term" }), "Term"), trend.length > 1 ? h("span", {}, h("i", { class: "cum" }), "Cumulative") : null,
-        trend.length === 1 ? h("span", { class: "muted" }, "Your trend grows as each term ends.") : null));
+        trend.length === 1 ? h("span", { class: "muted" }, "Your trend grows as each term ends.") : null,
+        h("div", { class: "seg small", role: "radiogroup", "aria-label": "GPA shown" }, ...[["uw", "Unweighted"], ["w", "Weighted"]].map(([k, l]) =>
+          h("button", { type: "button", role: "radio", "aria-checked": String(view === k), onclick: () => Commons.save({ gpaView: k }).then(() => ctx.render()) }, l)))));
   }
 
   function gpaTrendCard(ctx, size) {
     const g = gpaSummary();
     return h("section", { class: "card", "aria-label": "GPA trend" },
       h("div", { class: "card__head" }, h("h3", {}, "GPA trend"),
-        h("button", { class: "linkbtn", type: "button", onclick: () => ctx.go("grades", { tab: "gpa" }) }, g.cumulative != null ? `${g.cumulative.toFixed(2)} cumulative` : "Add terms", K.icon("chevron", 14))),
-      h("div", { class: "card__body" }, gpaTrendChart(g.trend, Number(S().gpaGoal) || 0, ...(size || []))));
+        h("button", { class: "linkbtn", type: "button", onclick: () => ctx.go("grades", { tab: "gpa" }) }, g.w.cumulative != null ? cumulativeText(g) : "Add terms", K.icon("chevron", 14))),
+      h("div", { class: "card__body" }, gpaTrendChart(ctx, g, ...(size || []))));
   }
 
-  // Term goal: the GPA you're aiming for this term, how close you are, and the smallest grade bumps that get you there.
+  // Term goal: the unweighted GPA you're aiming for this term, how close you are, and the smallest grade bumps that get you there.
   function termGoalCard(ctx, state) {
     const cfg = S();
     const G = window.CommonsGrades;
     const rows = gpaRows();
     const r = G.computeGpa(rows, { ...cfg, gpaPrior: {} });
-    const goal = Number(cfg.gpaGoal) || 0;
-    const now = r.gpa;
+    const goal = gpaGoal();
+    const now = r.unweighted;
     const edit = state.goalEdit || !goal;
-    const input = h("input", { class: "input", type: "number", min: 0, max: 5, step: 0.01, value: goal || "", placeholder: "3.8", "aria-label": "Term GPA goal" });
-    const form = h("form", { class: "tgoal__form", onsubmit: (e) => { e.preventDefault(); const v = Number(input.value); state.goalEdit = false; Commons.save({ gpaGoal: v > 0 ? Math.min(5, v) : 0 }).then(() => ctx.render()); } },
+    const input = h("input", { class: "input", type: "number", min: 0, max: 4, step: 0.01, value: goal || "", placeholder: "3.8", "aria-label": "Unweighted term GPA goal" });
+    const form = h("form", { class: "tgoal__form", onsubmit: (e) => { e.preventDefault(); const v = Number(input.value); state.goalEdit = false; Commons.save({ gpaGoal: v > 0 ? Math.min(4, v) : 0 }).then(() => ctx.render()); } },
       input, h("button", { class: "btn small", type: "submit" }, "Save"),
       goal ? h("button", { class: "btn small ghost", type: "button", onclick: () => { state.goalEdit = false; ctx.render(); } }, "Cancel") : null);
 
@@ -775,7 +796,7 @@
       const bumps = new Map();
       for (let n = 0; n < 40; n++) {
         const g = G.computeGpa(sim, { ...cfg, gpaPrior: {} });
-        if (g.gpa >= goal - 1e-9) break;
+        if (g.unweighted >= goal - 1e-9) break;
         let best = null;
         for (const x of sim) {
           if (x.pct == null || x.points == null || x.weight === "none" || !x.credits) continue;
@@ -792,7 +813,7 @@
       plan = [...bumps.values()];
     }
     const frac = goal && now != null ? Math.max(0, Math.min(1, now / goal)) : 0;
-    const sub = !goal ? "Set the GPA you're aiming for this term."
+    const sub = !goal ? "Set the unweighted GPA you're aiming for, up to 4.0."
       : now == null ? "Your goal fills in once classes have grades."
       : now >= goal ? "You're at your goal. Keep it there."
       : !reachable ? "Out of reach even with every class raised as far as it goes."
@@ -804,7 +825,7 @@
         goal && !edit ? h("button", { class: "iconbtn", type: "button", "aria-label": "Change term goal", title: "Change goal", onclick: () => { state.goalEdit = true; ctx.render(); } }, K.icon("settings", 16)) : null),
       edit ? form : null,
       h("div", { class: "tgoal__main" },
-        h("div", {}, h("strong", { class: "gtile__num" }, now == null ? "—" : now.toFixed(2)), h("span", { class: "gtile__label" }, "GPA now")),
+        h("div", {}, h("strong", { class: "gtile__num" }, now == null ? "—" : now.toFixed(2)), h("span", { class: "gtile__label" }, "Unweighted GPA now")),
         goal ? h("div", { class: "tgoal__progress" },
           h("div", { class: "tgoal__labels" }, h("b", {}, `${Math.round(frac * 100)}%`), h("span", {}, `of your ${goal.toFixed(goal % 1 ? 2 : 1)} goal`)),
           h("div", { class: "gcard__bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(frac * 100)), "aria-label": "Progress to term goal" }, h("i", { style: { width: `${frac * 100}%`, background: "var(--c-accent)" } }))) : null),
@@ -846,15 +867,41 @@
       K.svg("text", { x: 2, y: y(r.min) + 3, class: "spark__tick" }, r.letter)]);
     const last = pts[pts.length - 1];
     const fmtD = (t) => new Date(t).toLocaleDateString([], { month: "short", day: "numeric" });
-    return h("div", { class: "spark" },
-      K.svg("svg", { viewBox: `0 0 ${w} ${hgt}`, role: "img", "aria-label": `Grade trend from ${series[0]?.v.toFixed(1)}% to ${last ? series[series.length - 1].v.toFixed(1) : ""}%` },
+    // Hovering snaps to the nearest graded point and shows the grade then.
+    const stops = series.map((p, i) => ({ x: pts[i][0], y: pts[i][1], v: p.v, when: i === series.length - 1 ? "Today" : fmtD(p.t) }));
+    if (projected != null) stops.push({ x: R, y: y(projected), v: projected, when: "What-if" });
+    const hair = K.svg("line", { y1: T, y2: B, class: "spark__hair" });
+    const mark = K.svg("circle", { r: 4, class: "spark__mark", style: `fill:${color}` });
+    const tip = h("div", { class: "spark__tip", "aria-hidden": "true" });
+    const box = h("div", { class: "spark" });
+    const show = (e) => {
+      const r = svg.getBoundingClientRect();
+      const px = ((e.clientX - r.left) / r.width) * w;
+      const s = stops.reduce((a, b) => (Math.abs(b.x - px) < Math.abs(a.x - px) ? b : a));
+      hair.setAttribute("x1", s.x); hair.setAttribute("x2", s.x);
+      mark.setAttribute("cx", s.x); mark.setAttribute("cy", s.y);
+      tip.replaceChildren(h("b", {}, `${s.v.toFixed(1)}%`), h("span", {}, s.when));
+      box.classList.add("on");
+      const half = tip.offsetWidth / 2;
+      tip.style.left = `${Math.max(half, Math.min(r.width - half, (s.x / w) * r.width))}px`;
+      tip.style.top = `${(s.y / hgt) * r.height}px`;
+    };
+    const svg = K.svg("svg", { viewBox: `0 0 ${w} ${hgt}`, role: "img", "aria-label": `Grade trend from ${series[0]?.v.toFixed(1)}% to ${last ? series[series.length - 1].v.toFixed(1) : ""}%` },
         guides,
         pts.length > 1 ? K.svg("path", { d: `${d} L${last[0].toFixed(1)} ${B} L${pts[0][0].toFixed(1)} ${B} Z`, class: "spark__area", style: `fill:${color}` }) : null,
         pts.length > 1 ? K.svg("path", { d, class: "spark__line", style: `stroke:${color}` }) : null,
         projected != null && last ? [K.svg("path", { d: `M${last[0]} ${last[1]} L${R} ${y(projected)}`, class: "spark__proj", style: `stroke:${color}` }),
           K.svg("circle", { cx: R, cy: y(projected), r: 3.5, class: "spark__hollow", style: `stroke:${color}` })] : null,
-        last ? K.svg("circle", { cx: last[0], cy: last[1], r: 3.5, style: `fill:${color}` }) : null),
+        last ? K.svg("circle", { cx: last[0], cy: last[1], r: 3.5, style: `fill:${color}` }) : null,
+        hair, mark);
+    if (stops.length) {
+      box.addEventListener("pointermove", show);
+      box.addEventListener("pointerdown", show);
+      box.addEventListener("pointerleave", () => box.classList.remove("on"));
+    }
+    box.append(svg, tip,
       h("div", { class: "spark__axis" }, h("span", {}, series.length > 1 ? fmtD(series[0].t) : ""), h("span", {}, "Today"), projected != null ? h("span", {}, "What-if") : null));
+    return box;
   }
 
   function gradesOverview(ctx, state) {
@@ -869,9 +916,9 @@
       termGoalCard(ctx, state),
       h("section", { class: "gtile gtrend", "aria-label": "GPA trend" },
         h("div", { class: "tgoal__head" },
-          h("div", {}, h("h3", {}, "GPA trend"), h("p", { class: "gtile__sub" }, sum.cumulative != null ? `${sum.cumulative.toFixed(2)} cumulative over ${sum.credits} credit${sum.credits === 1 ? "" : "s"}` : "Builds as you finish each term")),
+          h("div", {}, h("h3", {}, "GPA trend"), h("p", { class: "gtile__sub" }, sum.w.cumulative != null ? `Cumulative ${cumulativeText(sum)}, over ${sum.w.credits} credit${sum.w.credits === 1 ? "" : "s"}` : "Builds as you finish each term")),
           h("button", { class: "iconbtn", type: "button", "aria-label": "Edit terms", title: "Edit terms", onclick: () => { state.tab = "gpa"; ctx.render(); } }, K.icon("settings", 16))),
-        gpaTrendChart(sum.trend, Number(cfg.gpaGoal) || 0, 620, 170)));
+        gpaTrendChart(ctx, sum, 620, 170)));
     const seg = h("div", { class: "seg small", role: "radiogroup", "aria-label": "Show" }, ...[["real", "Real grades"], ["whatif", "What-if"]].map(([k, l]) =>
       h("button", { type: "button", role: "radio", "aria-checked": String((state.mode || "real") === k), onclick: () => { state.mode = k; ctx.render(); } }, l)));
     const anyWi = Object.values(state.overrides).some((o) => Object.keys(o).length);

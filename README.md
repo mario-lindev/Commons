@@ -42,7 +42,7 @@ Firefox only installs add-ons permanently once Mozilla has signed them. Which st
 - **Make it yours:** hide the logo, rename the sidebar, reorder or hide sidebar links and courses, and drag any Home section (to-do, this week, calendar, grades, quick note, GPA trend, term goal, focus, notes) under your to-do or to the side, at half or full width.
 - **This week:** a day-by-day strip that shows which days are heavy, with each day's work underneath to check off.
 - **Quick note and GPA trend:** sections you can add to Home from Customize.
-- **Grades overview:** a term GPA goal with the smallest grade bumps that get you there, a GPA trend that records each term as it ends and adds them into a cumulative GPA, a trend line for every class, goals with what you need on the work left, and what-if scores.
+- **Grades overview:** weighted and unweighted GPA, an unweighted term GPA goal with the smallest grade bumps that get you there, a GPA trend that records each term as it ends and adds them into a cumulative GPA, a trend line for every class you can hover to see the percent on any date, goals with what you need on the work left, and what-if scores.
 - **Themes and fonts:** light and dark themes applied to Canvas's own pages, not just the sidebar, and 29 fonts including San Francisco, Roc Grotesk (when installed), Satoshi and Geist.
 - **Shorter course names, a cleaner sidebar and ⌘K search** across tasks, courses and pages.
 

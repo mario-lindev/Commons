@@ -482,7 +482,7 @@ html:not(.commons-open) #commons-shell-host { z-index: 999; }`;
         const keys = Object.keys(patch);
         if (keys.some((k) => ["theme", "themeSchedule", "themeLight", "themeDark", "themeFrom", "themeTo", "customTheme", "accentColor", "customFont", "railCollapsed", "density", "roundness"].includes(k))) applyTheme();
         if (keys.some((k) => ["showBrand", "brandName", "railOrder", "railHidden", "showCourses", "courseOrder", "railCounts"].includes(k))) renderRail();
-        if (keys.some((k) => ["homeLayout", "showGreeting", "todoStyle", "gpaGoal", "gpaTerms", "courseOrder", "todoDone", "customTasks"].includes(k))) renderSoon();
+        if (keys.some((k) => ["homeLayout", "showGreeting", "todoStyle", "gpaGoal", "gpaTerms", "gpaView", "courseOrder", "todoDone", "customTasks"].includes(k))) renderSoon();
         if (keys.includes("railCollapsed") || keys.includes("takeover")) { applyLayout(); renderRail(); }
         if (keys.includes("hiddenCourses") || keys.includes("cardNicknames")) { Store._short = null; renderSoon(); }
         state.modal?.repaint();
