@@ -8,7 +8,8 @@ const m = JSON.parse(fs.readFileSync(src, "utf8"));
 const build = process.env.FIREFOX_BUILD || "0";
 
 m.version = `${m.version}.${build}`;
-m.background = { scripts: ["lib/settings.js", "lib/themes.js", "background.js"] };
+m.background = { scripts: ["lib/settings.js", "lib/themes.js", "lib/chime.js", "background.js"] };
+m.permissions = m.permissions.filter((p) => p !== "offscreen"); // Chrome only; Firefox plays sound from its background page
 m.options_ui = { page: m.options_page, open_in_tab: true };
 delete m.options_page;
 for (const cs of m.content_scripts) delete cs.match_origin_as_fallback;

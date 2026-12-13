@@ -69,6 +69,7 @@
           { key: "weekCalendar", type: "toggle", label: "This-week strip" },
           { key: "dashboardNotes", type: "toggle", label: "Notes" },
           { key: "focusTimer", type: "toggle", label: "Focus timer" },
+          { key: "focusSound", type: "toggle", label: "Focus timer sound", hint: "Rings when a focus round or break ends, whichever tab you are in." },
           { key: "hideComingUp", type: "toggle", label: "Hide Canvas “Coming up”" },
           { key: "hideRecentFeedback", type: "toggle", label: "Hide Canvas “Recent feedback”" },
         ] },
@@ -79,7 +80,7 @@
       intro: "GPA, what-if scores and grade goals.",
       groups: [
         { title: "Tools", controls: [
-          { key: "gpaCalculator", type: "toggle", label: "GPA calculator", hint: "On the dashboard and the Grades page, with credits, honors/AP weighting and cumulative GPA." },
+          { key: "gpaCalculator", type: "toggle", label: "GPA calculator", hint: "On the dashboard and the Grades page, with credits and cumulative GPA. Honors, AP and IB classes are spotted by name and use the 5.0 scale." },
           { key: "whatIfGrades", type: "toggle", label: "What-if scores and grade goals", hint: "On each course's Grades page. Try scores and see what you need on what's left." },
         ] },
         { title: "Previous terms", controls: [

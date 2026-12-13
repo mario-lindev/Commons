@@ -1,7 +1,30 @@
 /* Grades: GPA calculator (weighted + cumulative), what-if scores and grade goals. All free. */
 (function () {
   const { feature, h, waitFor, letterFor } = Commons;
-  const WEIGHT_BONUS = { none: null, regular: 0, honors: 0.5, ap: 1.0 };
+
+  // ---------------- course level, read from the course's name ----------------
+  // Honors, AP and IB classes count on a 5-4-3-1-0 scale; everything else on 4-3-2-1-0.
+  const LEVELS = { regular: "Regular", honors: "Honors", ap: "AP", ib: "IB" };
+  function levelOf(...names) {
+    let honors = false;
+    for (const raw of names) {
+      const n = String(raw || "").replace(/_/g, " ");
+      if (/\bA\.P\.|\bAP(?:USH|ES|CS[AP]?|WH|EH|HUG|LANG|LIT|GOV|BIO|CHEM|STATS?|CALC|PHYS?)?\b|\badvanced placement\b/i.test(n)) return "ap";
+      if (/\bI\.B\.|\bIB\b|\binternational baccalaureate\b/i.test(n)) return "ib";
+      if (/\bhonou?rs?\b(?!\s+(?:society|roll|code|council))|\bhons?\b|\bhnrs?\b|\(H\)/i.test(n)) honors = true;
+      // "English 10H" or "Chemistry H", but not "Period H" or a teacher's initial after the dash.
+      const title = n.split(/\s[-–—|:]\s|,/)[0];
+      if (/\b\d{1,2}H\b/.test(title) || (/\S\s+H(?=\s|$)/.test(title) && !/\b(?:period|per|pd|block|room|rm|section|sec|group|day)\.?\s+H\b/i.test(title))) honors = true;
+    }
+    return honors ? "honors" : "regular";
+  }
+  // A 4-point value on the class's own scale: A, B and C gain a point in Honors/AP/IB; D and F don't.
+  const pointsOn = (points, level) => (points == null ? null : level === "regular" || level === "none" || points < 2 ? points : points + 1);
+  // The school's own letter wins; otherwise the percent is looked up in the scale.
+  function rowFor(letter, pct, scale) {
+    const l = String(letter || "").trim().toUpperCase().replace("−", "-");
+    return (l && (scale.find((r) => r.letter.toUpperCase() === l) || scale.find((r) => r.letter.toUpperCase() === l[0] && /^[A-F][+-]?$/.test(l)))) || letterFor(pct, scale);
+  }
 
   // ---------------- grade maths ----------------
   function groupScore(group, overrides) {
@@ -57,6 +80,14 @@
   }
 
   // ---------------- GPA ----------------
+  // Older versions had a "not counted" level; that is now 0 credits.
+  const creditsOf = (s, id) => (s.gpaWeights?.[id] === "none" ? 0 : s.gpaCredits?.[id] ?? 1);
+  function saveCredits(id, credits) {
+    const s = Commons.settings, w = { ...s.gpaWeights };
+    delete w[id];
+    return Commons.save({ gpaCredits: { ...s.gpaCredits, [id]: credits }, gpaWeights: w });
+  }
+
   function gpaRows(courses, s) {
     return courses
       .filter((c) => !c.access_restricted_by_date && c.enrollments?.some((e) => e.type === "student"))
@@ -64,9 +95,9 @@
         const e = c.enrollments.find((x) => x.type === "student");
         const pct = e.computed_current_score ?? e.current_period_computed_current_score;
         const id = String(c.id);
-        const weight = s.gpaWeights[id] || "regular";
-        const credits = s.gpaCredits[id] ?? 1;
-        const row = letterFor(pct, s.gpaScale);
+        const weight = levelOf(c.name, c.original_name, c.course_code, s.cardNicknames?.[id]);
+        const credits = creditsOf(s, id);
+        const row = rowFor(e.computed_current_grade, pct, s.gpaScale);
         return { id, name: c.course_code || c.name, pct, letter: row?.letter, points: pct == null ? null : row?.points, weight, credits };
       });
   }
@@ -74,17 +105,17 @@
   function computeGpa(rows, s) {
     let pts = 0, wpts = 0, cr = 0;
     for (const r of rows) {
-      if (r.points == null || WEIGHT_BONUS[r.weight] == null || !r.credits) continue;
+      if (r.points == null || r.weight === "none" || !r.credits) continue;
       pts += r.points * r.credits;
-      wpts += Math.min(r.points + WEIGHT_BONUS[r.weight], r.points > 0 ? 5 : 0) * r.credits;
+      wpts += pointsOn(r.points, r.weight) * r.credits;
       cr += r.credits;
     }
-    const term = cr ? pts / cr : null;
-    const weighted = cr ? wpts / cr : null;
+    const gpa = cr ? wpts / cr : null;         // each class on its own scale
+    const unweighted = cr ? pts / cr : null;   // every class on the 4-point scale
     const prior = s.gpaPrior || { gpa: 0, credits: 0 };
     const pc = Number(prior.credits) || 0;
-    const cumulative = cr + pc ? (pts + (Number(prior.gpa) || 0) * pc) / (cr + pc) : null;
-    return { term, weighted, cumulative, credits: cr };
+    const cumulative = cr + pc ? (wpts + (Number(prior.gpa) || 0) * pc) / (cr + pc) : null;
+    return { gpa, unweighted, cumulative, credits: cr };
   }
 
   function gpaPanel(courses, s, compact) {
@@ -94,22 +125,19 @@
       const g = computeGpa(rows, Commons.settings);
       const fmt = (n) => (n == null ? "–" : n.toFixed(2));
       wrap.querySelector(".commons-gpa__stats").replaceChildren(
-        stat("Term GPA", fmt(g.term)), stat("Weighted", fmt(g.weighted)), stat("Cumulative", fmt(g.cumulative)));
+        stat("Term GPA", fmt(g.gpa)), stat("Unweighted", fmt(g.unweighted)), stat("Cumulative", fmt(g.cumulative)));
     };
     const stat = (label, val) => h("div", { class: "commons-stat" }, h("span", {}, label), h("strong", {}, val));
     wrap.append(h("header", { class: "commons-widget__head" }, h("h2", {}, "GPA calculator"),
       compact ? h("a", { href: "/grades", class: "commons-link-btn" }, "Details →") : null), h("div", { class: "commons-gpa__stats" }));
     if (!compact) {
       const table = h("table", { class: "commons-table" },
-        h("thead", {}, h("tr", {}, h("th", {}, "Course"), h("th", {}, "Grade"), h("th", {}, "Points"), h("th", {}, "Credits"), h("th", {}, "Type"))));
+        h("thead", {}, h("tr", {}, h("th", {}, "Course"), h("th", {}, "Grade"), h("th", {}, "Points"), h("th", {}, "Credits"), h("th", {}, "Level"))));
       const body = h("tbody");
       for (const r of rows) {
         const credits = h("input", { type: "number", min: 0, max: 10, step: 0.5, value: r.credits, "aria-label": `${r.name} credits` });
-        credits.addEventListener("input", () => { r.credits = Number(credits.value) || 0; Commons.save({ gpaCredits: { ...Commons.settings.gpaCredits, [r.id]: r.credits } }); paint(); });
-        const type = h("select", { "aria-label": `${r.name} weighting` },
-          ...[["regular", "Regular"], ["honors", "Honors +0.5"], ["ap", "AP/IB +1.0"], ["none", "Don't count"]].map(([v, t]) => h("option", { value: v, ...(v === r.weight ? { selected: true } : {}) }, t)));
-        type.addEventListener("change", () => { r.weight = type.value; Commons.save({ gpaWeights: { ...Commons.settings.gpaWeights, [r.id]: r.weight } }); paint(); });
-        body.append(h("tr", {}, h("td", {}, r.name), h("td", {}, r.pct == null ? "–" : `${r.letter} · ${Number(r.pct).toFixed(1)}%`), h("td", {}, r.points == null ? "–" : r.points.toFixed(1)), h("td", {}, credits), h("td", {}, type)));
+        credits.addEventListener("input", () => { r.credits = Number(credits.value) || 0; saveCredits(r.id, r.credits); paint(); });
+        body.append(h("tr", {}, h("td", {}, r.name), h("td", {}, r.pct == null ? "–" : `${r.letter} · ${Number(r.pct).toFixed(1)}%`), h("td", {}, r.points == null ? "–" : pointsOn(r.points, r.weight).toFixed(1)), h("td", {}, credits), h("td", {}, LEVELS[r.weight])));
       }
       table.append(body);
       const prior = Commons.settings.gpaPrior || { gpa: 0, credits: 0 };
@@ -233,5 +261,5 @@
     cleanup() { document.querySelector(".commons-whatif")?.remove(); },
   });
 
-  window.CommonsGrades = { totalScore, neededFor, computeGpa };
+  window.CommonsGrades = { totalScore, neededFor, computeGpa, levelOf, pointsOn, rowFor, creditsOf, saveCredits, LEVELS };
 })();

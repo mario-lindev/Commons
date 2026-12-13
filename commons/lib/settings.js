@@ -76,27 +76,28 @@
     notes: "",
     focusTimer: true,
     focusMinutes: 25,
+    focusSound: true,            // ring when a focus round or break ends
     weekCalendar: true,
     commonsDashboard: false,     // full Study Commons replacement dashboard
 
     // ---- Grades -----------------------------------------------------------
     gpaCalculator: true,
-    gpaScale: [
+    gpaScale: [                  // 4-point values; Honors/AP/IB classes add 1 to A, B and C (see levelOf in features/grades.js)
       { min: 93, letter: "A", points: 4.0 },
-      { min: 90, letter: "A-", points: 3.7 },
-      { min: 87, letter: "B+", points: 3.3 },
+      { min: 90, letter: "A-", points: 4.0 },
+      { min: 87, letter: "B+", points: 3.0 },
       { min: 83, letter: "B", points: 3.0 },
-      { min: 80, letter: "B-", points: 2.7 },
-      { min: 77, letter: "C+", points: 2.3 },
+      { min: 80, letter: "B-", points: 3.0 },
+      { min: 77, letter: "C+", points: 2.0 },
       { min: 73, letter: "C", points: 2.0 },
-      { min: 70, letter: "C-", points: 1.7 },
-      { min: 67, letter: "D+", points: 1.3 },
+      { min: 70, letter: "C-", points: 2.0 },
+      { min: 67, letter: "D+", points: 1.0 },
       { min: 63, letter: "D", points: 1.0 },
-      { min: 60, letter: "D-", points: 0.7 },
+      { min: 60, letter: "D-", points: 1.0 },
       { min: 0, letter: "F", points: 0.0 },
     ],
     gpaCredits: {},              // { courseId: credits }
-    gpaWeights: {},              // { courseId: "regular" | "honors" | "ap" }
+    gpaWeights: {},              // old setting: only "none" is still read (now 0 credits); the level comes from the course name
     gpaPrior: { gpa: 0, credits: 0 },
     gradeGoals: {},              // { courseId: percent } goal per class
     gpaGoal: 0,                  // term GPA goal, 0 = not set

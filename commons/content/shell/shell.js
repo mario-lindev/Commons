@@ -167,6 +167,8 @@ html:not(.commons-open) #commons-shell-host { z-index: 999; }`;
   // ---------- focus timer (survives Canvas page loads via localStorage) ----------
   const FOCUS_KEY = "commons-focus";
   const MODES = { focus: { label: "Focus", min: () => S().focusMinutes || 25 }, short: { label: "Short break", min: () => 5 }, long: { label: "Long break", min: () => 15 } };
+  // The background page plays the sound. An extension that was just updated can't be reached until the page reloads.
+  const tell = (msg) => { try { return Promise.resolve(chrome.runtime.sendMessage(msg)).catch(() => null); } catch { return Promise.resolve(null); } };
   const Focus = {
     s: (() => { try { return JSON.parse(localStorage.getItem(FOCUS_KEY)) || null; } catch { return null; } })(),
     get() {
@@ -175,7 +177,11 @@ html:not(.commons-open) #commons-shell-host { z-index: 999; }`;
       if (this.s.day !== today) Object.assign(this.s, { day: today, done: 0 });
       return this.s;
     },
-    persist() { try { localStorage.setItem(FOCUS_KEY, JSON.stringify(this.s)); } catch {} },
+    persist() {
+      try { localStorage.setItem(FOCUS_KEY, JSON.stringify(this.s)); } catch {}
+      this.sync();
+    },
+    sync() { const { endAt } = this.get(); if (endAt !== this.told) { this.told = endAt; tell({ type: "timer", endAt }); } },
     running() { return !!this.get().endAt; },
     remaining() { const f = this.get(); return Math.max(0, f.endAt ? Math.round((f.endAt - Date.now()) / 1000) : f.left); },
     total() { return MODES[this.get().mode].min() * 60; },
@@ -184,6 +190,7 @@ html:not(.commons-open) #commons-shell-host { z-index: 999; }`;
     pause() { const f = this.get(); if (f.endAt) { f.left = this.remaining(); f.endAt = null; this.persist(); renderSoon(); } },
     reset() { const f = this.get(); f.endAt = null; f.left = this.total(); this.persist(); renderSoon(); },
     mode(m) { const f = this.get(); f.mode = m; f.endAt = null; f.left = MODES[m].min() * 60; this.persist(); renderSoon(); },
+    testSound() { return tell({ type: "timer-test" }); },
     task(key) { this.get().task = key || null; this.persist(); },
     MODES,
   };
@@ -196,10 +203,11 @@ html:not(.commons-open) #commons-shell-host { z-index: 999; }`;
       const label = Focus.clock(left);
       root?.querySelectorAll(".focus-time").forEach((el) => (el.textContent = label));
       document.title = `${label} · ${document.title.replace(/^\d+:\d\d · /, "")}`;
-      if (left > 0) return;
+      if (left > 0) { Focus.sync(); return; }
       clearInterval(focusTimer);
       const f = Focus.get();
       const wasFocus = f.mode === "focus";
+      tell({ type: "timer-ended", endAt: f.endAt });
       if (wasFocus) f.done += 1;
       const next = wasFocus ? (f.done % 4 === 0 ? "long" : "short") : "focus";
       Object.assign(f, { mode: next, endAt: null, left: MODES[next].min() * 60 });

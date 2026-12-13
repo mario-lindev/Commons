@@ -37,7 +37,7 @@ You can also click the Commons toolbar icon while you're on Canvas. If that tab 
 | Card editor | Pencil on each card: nickname and colour are saved to Canvas; also a background image and hide-from-dashboard. | Image editor **Pro** |
 | To-do | Course colours. Checking an item off syncs to the Canvas planner. Shows missing work, your own tasks, hover preview and relative dates. | Free |
 | Widgets | This-week strip, notes, focus timer (25/45/60 min). | Custom lengths **Pro** |
-| GPA | On the dashboard and the Grades page. Credits per course, Regular/Honors/AP weighting, cumulative GPA with prior terms, editable letter scale. | Free |
+| GPA | On the dashboard and the Grades page. Credits per course, 5.0 scale for classes with Honors, AP or IB in the name, cumulative GPA with prior terms, editable letter scale. | Free |
 | What-if grades | Type any score on a course's Grades page. Handles group weights, drop lowest/highest, excused and omitted work, and shows the change from your real grade. | **Pro** |
 | Grade goals | "You need X% on the N remaining assignments to reach Y%." | **Pro** |
 | Reminders | Due-soon banner in Canvas, plus optional desktop notifications. | Free |

@@ -429,6 +429,10 @@ a.wk__title:hover { color: var(--c-accent); }
 .tgoal__plan button:hover { border-color: color-mix(in oklab, var(--c-accent) 40%, var(--c-line)); color: var(--c-ink); }
 .tgoal__plan b { color: var(--c-accent); font-weight: 600; }
 .tgoal__plan em { font-style: normal; color: var(--c-muted); font-size: 11.5px; }
+.lvl { display: inline-block; margin-right: 8px; padding: 2px 8px; border-radius: 99px; background: var(--c-raised); color: var(--c-ink2); font-size: 12px; font-weight: 600; }
+.lvl.adv { background: color-mix(in oklab, var(--c-accent) 13%, transparent); color: var(--c-accent); }
+.gpa .table tr.off td:not(:last-child) { opacity: .45; }
+.gpa__note { padding: 10px 16px 14px; font-size: 12.5px; color: var(--c-muted); }
 .terms .table input { height: 30px; }
 .terms__state { text-align: right; white-space: nowrap; }
 

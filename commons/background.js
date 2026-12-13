@@ -1,6 +1,7 @@
 /* Commons for Canvas — background (service worker in Chrome, event page in Firefox).
  * - registers content scripts on self-hosted Canvas domains the student enables
  * - desktop notifications for upcoming work (scheduled from data the Canvas tab sends)
+ * - the focus timer's sound, so it rings whichever tab you are in
  * - daily theme rotation */
 // Chrome runs this as a service worker; Firefox runs it as a background page with these files listed in its manifest.
 if (typeof importScripts === "function") importScripts("lib/settings.js", "lib/themes.js");
@@ -82,7 +83,34 @@ async function scheduleDue(items, origin) {
   await chrome.storage.local.set({ dueMeta });
 }
 
+// ---------- focus timer sound ----------
+// The Canvas tab says when the timer ends; an alarm rings it then, even if that tab is in the background.
+let ringing = Promise.resolve();
+function timerChanged(endAt) {
+  if (endAt) chrome.alarms.create("timer-end", { when: endAt });
+  else chrome.alarms.clear("timer-end");
+}
+// The alarm and the tab both report each end, up to half a minute apart (Chrome delays short alarms), so it rings once.
+function timerEnded(endAt) {
+  ringing = ringing.then(async () => {
+    const { rung } = await chrome.storage.session.get("rung");
+    if (!endAt || Math.abs(endAt - (rung || 0)) < 60e3) return;
+    await chrome.storage.session.set({ rung: endAt });
+    if (Date.now() - endAt > 5 * 60e3) return; // the computer was asleep or the browser closed
+    if ((await CommonsSettings.getAll()).focusSound) await ring();
+  }).catch(() => {});
+  return ringing;
+}
+async function ring() {
+  if (typeof CommonsChime !== "undefined") { await CommonsChime.play(); return; } // Firefox
+  await chrome.offscreen.createDocument({ url: "offscreen/offscreen.html", reasons: ["AUDIO_PLAYBACK"], justification: "Ring when the focus timer ends" })
+    .catch(() => {}); // already open
+  const res = await chrome.runtime.sendMessage({ type: "offscreen-ring" });
+  if (!res?.ok) throw new Error(res?.error || "No sound");
+}
+
 chrome.alarms.onAlarm.addListener(async (alarm) => {
+  if (alarm.name === "timer-end") return timerEnded(alarm.scheduledTime);
   if (alarm.name === "rotate-theme") return rotateTheme();
   if (alarm.name.startsWith("due|")) {
     const key = alarm.name.slice(4);
@@ -101,6 +129,9 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (msg?.type === "open-options") { chrome.runtime.openOptionsPage(); return; }
   if (msg?.type === "notify") { notify(msg.title, msg.message, msg.url); return; }
+  if (msg?.type === "timer") { timerChanged(msg.endAt); return; }
+  if (msg?.type === "timer-ended") { timerEnded(msg.endAt); return; }
+  if (msg?.type === "timer-test") { ring().then(() => reply({ ok: true }), (e) => reply({ ok: false, error: e.message })); return true; }
   if (msg?.type === "schedule-due") { scheduleDue(msg.items || [], sender.origin || new URL(sender.url).origin); return; }
   if (msg?.type === "sync-domains") { syncDomainScripts().then(() => reply({ ok: true }), (e) => reply({ ok: false, error: e.message })); return true; }
 });

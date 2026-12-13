@@ -574,18 +574,18 @@
   }
 
   function gpaRows() {
-    const s = st();
+    const s = st(), G = window.CommonsGrades;
     const cfg = S();
     return visibleCourses().map((c) => {
       const id = String(c.id), g = s.grade(id);
-      const l = g ? Commons.letterFor(g.pct, cfg.gpaScale) : null;
+      const l = g ? G.rowFor(g.letter, g.pct, cfg.gpaScale) : null;
       return { id, name: s.short(id), pct: g?.pct ?? null, letter: g?.letter || l?.letter, points: g ? l?.points : null,
-        weight: cfg.gpaWeights?.[id] || "regular", credits: cfg.gpaCredits?.[id] ?? 1 };
+        weight: G.levelOf(c.name, c.original_name, c.course_code, cfg.cardNicknames?.[id]), credits: G.creditsOf(cfg, id) };
     });
   }
 
   function gpaPanel() {
-    const cfg = S();
+    const G = window.CommonsGrades;
     const rows = gpaRows();
     const stats = h("div", { class: "stat-row" });
     const paintStats = () => {
@@ -593,8 +593,8 @@
       const g = gpaSummary();
       const f = (n) => (n == null ? "—" : n.toFixed(2));
       stats.replaceChildren(
-        h("div", { class: "stat" }, h("span", {}, "This term"), h("strong", {}, f(r.term))),
-        h("div", { class: "stat" }, h("span", {}, "Weighted"), h("strong", {}, f(r.weighted))),
+        h("div", { class: "stat" }, h("span", {}, "This term"), h("strong", {}, f(r.gpa))),
+        h("div", { class: "stat" }, h("span", {}, "Unweighted (all on 4.0)"), h("strong", {}, f(r.unweighted))),
         h("div", { class: "stat" }, h("span", {}, "Cumulative"), h("strong", {}, f(g.cumulative))));
     };
     paintStats();
@@ -614,7 +614,7 @@
             };
             return h("tr", {},
               h("td", {}, inp("name", { type: "text", "aria-label": "Term name", style: { width: "100%" } })),
-              h("td", {}, live ? h("strong", {}, Number(t.gpa).toFixed(2)) : inp("gpa", { type: "number", min: 0, max: 5, step: 0.01, style: { width: "80px" }, "aria-label": `${t.name} GPA` })),
+              h("td", {}, live ? h("strong", {}, termGpa(t).toFixed(2)) : inp(t.weighted != null ? "weighted" : "gpa", { type: "number", min: 0, max: 5, step: 0.01, style: { width: "80px" }, "aria-label": `${t.name} GPA` })),
               h("td", {}, live ? String(t.credits) : inp("credits", { type: "number", min: 0, step: 0.5, style: { width: "80px" }, "aria-label": `${t.name} credits` })),
               h("td", { class: "terms__state" }, live ? h("span", { class: "muted small" }, "This term, updates itself")
                 : h("button", { class: "iconbtn", type: "button", "aria-label": `Remove ${t.name}`, onclick: () => save(terms.filter((_, j) => j !== i)) }, K.icon("trash", 15))));
@@ -631,17 +631,20 @@
       stats,
       h("section", { class: "card", "aria-label": "Courses" },
         h("table", { class: "table" },
-          h("thead", {}, h("tr", {}, h("th", {}, "Course"), h("th", {}, "Grade"), h("th", {}, "Credits"), h("th", {}, "Level"))),
+          h("thead", {}, h("tr", {}, h("th", {}, "Course"), h("th", {}, "Grade"), h("th", {}, "Level"), h("th", {}, "Points"), h("th", {}, "Credits"))),
           h("tbody", {}, ...rows.map((r) => {
             const credits = h("input", { class: "input", type: "number", min: 0, max: 10, step: 0.5, value: r.credits, style: { width: "72px" }, "aria-label": `${r.name} credits` });
-            credits.addEventListener("change", () => { r.credits = Number(credits.value) || 0; Commons.save({ gpaCredits: { ...S().gpaCredits, [r.id]: r.credits } }).then(paintStats); });
-            const lvl = h("select", { class: "select", "aria-label": `${r.name} level` }, ...[["regular", "Regular"], ["honors", "Honors"], ["ap", "AP / IB"], ["none", "Not counted"]].map(([v, l]) => h("option", { value: v, ...(v === r.weight ? { selected: true } : {}) }, l)));
-            lvl.addEventListener("change", () => { r.weight = lvl.value; Commons.save({ gpaWeights: { ...S().gpaWeights, [r.id]: r.weight } }).then(paintStats); });
-            return h("tr", {},
+            credits.addEventListener("change", () => { r.credits = Number(credits.value) || 0; G.saveCredits(r.id, r.credits).then(paintStats); row.classList.toggle("off", !r.credits); });
+            const adv = r.weight !== "regular";
+            const row = h("tr", { class: r.credits ? "" : "off" },
               h("td", {}, h("a", { class: "gpa-course", href: `/courses/${r.id}/grades` }, dot(r.id), r.name)),
               h("td", {}, r.pct == null ? h("span", { class: "muted" }, "—") : h("strong", {}, `${r.letter || ""} ${r.pct.toFixed(1)}%`)),
-              h("td", {}, credits), h("td", {}, lvl));
-          })))),
+              h("td", {}, h("span", { class: `lvl${adv ? " adv" : ""}`, title: adv ? "A 5, B 4, C 3, D 1, F 0" : "A 4, B 3, C 2, D 1, F 0" }, G.LEVELS[r.weight]), h("span", { class: "muted small" }, adv ? "5.0 scale" : "4.0 scale")),
+              h("td", {}, r.points == null ? h("span", { class: "muted" }, "—") : G.pointsOn(r.points, r.weight).toFixed(1)),
+              h("td", {}, credits));
+            return row;
+          }))),
+        h("p", { class: "gpa__note" }, "Classes with Honors, AP or IB in their name use the 5.0 scale. Set credits to 0 to leave a class out.")),
       h("section", { class: "card" }, h("div", { class: "card__head" }, h("h3", {}, "Terms"), h("span", { class: "muted small" }, "Each term is saved as it ends; cumulative GPA adds them up by credits.")), termsBox));
   }
 
@@ -665,6 +668,8 @@
     const name = m >= 7 ? `Fall ${y}` : m <= 4 ? `Spring ${y}` : `Summer ${y}`;
     return { id: name, name, end: null };
   }
+  // Terms recorded here keep both numbers; a term typed in by hand has just the one.
+  const termGpa = (t) => Number(t.weighted ?? t.gpa);
   const round2 = (n) => (n == null ? null : Math.round(n * 100) / 100);
   function syncTerms() {
     const cfg = S();
@@ -676,9 +681,9 @@
       changed = true;
     }
     const r = window.CommonsGrades.computeGpa(gpaRows(), { ...cfg, gpaPrior: {} });
-    if (r.term != null && st().status === "ready") {
+    if (r.gpa != null && st().status === "ready") {
       const info = termOf(visibleCourses());
-      const entry = { id: info.id, name: info.name, gpa: round2(r.term), weighted: round2(r.weighted), credits: r.credits, auto: true, end: info.end };
+      const entry = { id: info.id, name: info.name, gpa: round2(r.unweighted), weighted: round2(r.gpa), credits: r.credits, auto: true, end: info.end };
       const i = terms.findIndex((t) => t.id === info.id);
       if (i < 0) {
         terms = terms.map((t) => (t.auto && !t.final ? { ...t, final: true } : t));
@@ -699,17 +704,15 @@
   function gpaSummary() {
     const terms = syncTerms();
     const current = terms.find((t) => t.auto && !t.final) || null;
-    let p = 0, c = 0, w = 0, wc = 0, rp = 0, rc = 0;
+    let sum = 0, credits = 0;
     const trend = [];
     for (const t of terms) {
-      const cr = Number(t.credits) || 0;
-      if (!cr || t.gpa == null || t.gpa === "") continue;
-      p += t.gpa * cr; c += cr;
-      if (t.weighted != null) { w += t.weighted * cr; wc += cr; }
-      rp += t.gpa * cr; rc += cr;
-      trend.push({ name: t.name, term: Number(t.gpa), cum: rp / rc, current: t === current });
+      const cr = Number(t.credits) || 0, gpa = termGpa(t);
+      if (!cr || !Number.isFinite(gpa)) continue;
+      sum += gpa * cr; credits += cr;
+      trend.push({ name: t.name, term: gpa, cum: sum / credits, current: t === current });
     }
-    return { terms, current, cumulative: c ? p / c : null, weightedCumulative: wc ? w / wc : null, credits: c, trend };
+    return { terms, current, cumulative: credits ? sum / credits : null, credits, trend };
   }
 
   function gpaTrendChart(trend, goal, W = 320, H = 132) {
@@ -757,8 +760,7 @@
     const rows = gpaRows();
     const r = G.computeGpa(rows, { ...cfg, gpaPrior: {} });
     const goal = Number(cfg.gpaGoal) || 0;
-    const useW = goal > 4;
-    const now = useW ? r.weighted : r.term;
+    const now = r.gpa;
     const edit = state.goalEdit || !goal;
     const input = h("input", { class: "input", type: "number", min: 0, max: 5, step: 0.01, value: goal || "", placeholder: "3.8", "aria-label": "Term GPA goal" });
     const form = h("form", { class: "tgoal__form", onsubmit: (e) => { e.preventDefault(); const v = Number(input.value); state.goalEdit = false; Commons.save({ gpaGoal: v > 0 ? Math.min(5, v) : 0 }).then(() => ctx.render()); } },
@@ -773,7 +775,7 @@
       const bumps = new Map();
       for (let n = 0; n < 40; n++) {
         const g = G.computeGpa(sim, { ...cfg, gpaPrior: {} });
-        if ((useW ? g.weighted : g.term) >= goal - 1e-9) break;
+        if (g.gpa >= goal - 1e-9) break;
         let best = null;
         for (const x of sim) {
           if (x.pct == null || x.points == null || x.weight === "none" || !x.credits) continue;
@@ -802,7 +804,7 @@
         goal && !edit ? h("button", { class: "iconbtn", type: "button", "aria-label": "Change term goal", title: "Change goal", onclick: () => { state.goalEdit = true; ctx.render(); } }, K.icon("settings", 16)) : null),
       edit ? form : null,
       h("div", { class: "tgoal__main" },
-        h("div", {}, h("strong", { class: "gtile__num" }, now == null ? "—" : now.toFixed(2)), h("span", { class: "gtile__label" }, useW ? "Weighted GPA now" : "GPA now")),
+        h("div", {}, h("strong", { class: "gtile__num" }, now == null ? "—" : now.toFixed(2)), h("span", { class: "gtile__label" }, "GPA now")),
         goal ? h("div", { class: "tgoal__progress" },
           h("div", { class: "tgoal__labels" }, h("b", {}, `${Math.round(frac * 100)}%`), h("span", {}, `of your ${goal.toFixed(goal % 1 ? 2 : 1)} goal`)),
           h("div", { class: "gcard__bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(frac * 100)), "aria-label": "Progress to term goal" }, h("i", { style: { width: `${frac * 100}%`, background: "var(--c-accent)" } }))) : null),
@@ -1014,6 +1016,9 @@
     pick.addEventListener("change", () => { F.task(pick.value); ctx.go("focus"); });
     const mins = h("input", { class: "input", type: "number", min: 5, max: 120, step: 5, value: S().focusMinutes || 25, style: { width: "72px" }, "aria-label": "Focus length in minutes" });
     mins.addEventListener("change", () => { const m = Math.min(120, Math.max(5, Number(mins.value) || 25)); Commons.save({ focusMinutes: m }).then(() => { if (f.mode === "focus" && !F.running()) F.reset(); }); });
+    const sound = h("input", { type: "checkbox", class: "switch", "aria-label": "Timer sound", ...(S().focusSound ? { checked: true } : {}) });
+    sound.addEventListener("change", () => Commons.save({ focusSound: sound.checked }));
+    const test = h("button", { class: "btn small ghost", type: "button", onclick: () => F.testSound().then((r) => { if (r?.ok === false) ctx.toast("Couldn't play the sound. Reload this page and try again."); }) }, K.icon("play", 13), "Play it");
     const running = F.running();
     return h("div", { class: "page" },
       h("div", { class: "hero" }, h("div", {}, h("h1", {}, "Focus"), h("p", { class: "sub" }, f.done ? `${f.done} session${f.done === 1 ? "" : "s"} done today` : "Work in short rounds with breaks between."))),
@@ -1027,6 +1032,7 @@
         h("section", { class: "card focus__opts" },
           h("label", { class: "field" }, h("span", { class: "field__text" }, h("strong", {}, "Working on"), h("span", {}, "A course or an assignment")), pick),
           h("label", { class: "field" }, h("span", { class: "field__text" }, h("strong", {}, "Focus length")), h("span", { class: "inline" }, mins, h("span", { class: "muted small" }, "min"))),
+          h("div", { class: "field" }, h("span", { class: "field__text" }, h("strong", {}, "Sound"), h("span", {}, "Rings when a focus round or break ends")), h("span", { class: "inline" }, test, sound)),
           current?.url ? h("div", { class: "field" }, h("span", { class: "field__text" }, h("span", {}, "The timer keeps going while you work in Canvas.")), h("a", { class: "btn small ghost", href: current.url }, current.open)) : null)));
   };
 
