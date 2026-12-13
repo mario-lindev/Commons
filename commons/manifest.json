@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Commons for Canvas",
   "short_name": "Commons",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "description": "A full Commons workspace over Canvas: overview, tasks, calendar, grades with what-if and goals, notes, 13 themes. Every feature free.",
   "icons": {
     "16": "icons/icon16.png",

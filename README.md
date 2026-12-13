@@ -38,7 +38,7 @@ Firefox only installs add-ons permanently once Mozilla has signed them. Which st
 
 - **Home:** what's due today, coming up and done, with check-off that syncs to Canvas, steps, time estimates and notes on any task.
 - **Grades:** what-if scores for every assignment, the average you need to hit a goal, and an unweighted, weighted and cumulative GPA calculator.
-- **Focus:** a focus timer with breaks that keeps running while you move around Canvas.
+- **Focus:** a focus timer with breaks for a course or an assignment; it keeps running while you move around Canvas.
 - **Make it yours:** hide the logo, rename the sidebar, reorder or hide sidebar links and courses, and drag any Home section (to-do, this week, calendar, grades, quick note, GPA trend, term goal, focus, notes) under your to-do or to the side, at half or full width.
 - **This week:** a day-by-day strip that shows which days are heavy, with each day's work underneath to check off.
 - **Quick note and GPA trend:** sections you can add to Home from Customize.

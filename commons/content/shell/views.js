@@ -461,7 +461,7 @@
     return h("section", { class: "card fcard", "aria-label": "Focus timer" },
       h("div", { class: "card__head" }, h("h3", {}, "Focus"), h("button", { class: "linkbtn", type: "button", onclick: () => ctx.go("focus") }, "Open", K.icon("chevron", 14))),
       h("div", { class: "fcard__body" },
-        h("div", {}, h("strong", { class: running ? "fcard__time focus-time" : "fcard__time" }, F.clock(F.remaining())), h("span", { class: "muted small" }, `${MODE[f.mode] || "Focus"} · ${f.done || 0} done today`)),
+        h("div", {}, h("strong", { class: running ? "fcard__time focus-time" : "fcard__time" }, F.clock(F.remaining())), h("span", { class: "muted small" }, `${(f.mode === "focus" && focusTarget(f.task)?.title) || MODE[f.mode] || "Focus"} · ${f.done || 0} done today`)),
         h("button", { class: "btn", type: "button", onclick: () => { running ? F.pause() : F.start(); ctx.render(); } }, K.icon(running ? "pause" : "play", 15), running ? "Pause" : "Start")));
   }
 
@@ -973,12 +973,24 @@
   };
 
   // ---------------- focus timer ----------------
+  // What the timer is for: a to-do item, or a whole course (stored as "course:<id>").
+  function focusTarget(key) {
+    const s = st();
+    if (!key) return null;
+    if (String(key).startsWith("course:")) {
+      const id = String(key).slice(7);
+      return s.data.courses.some((c) => String(c.id) === id) ? { title: s.short(id), url: `/courses/${id}`, open: "Open course" } : null;
+    }
+    const t = s.tasks().find((x) => x.key === key && !x.done);
+    return t ? { title: t.title, url: t.url, open: "Open assignment" } : null;
+  }
+
   views.focus = function (ctx) {
     const F = ctx.focus;
     const f = F.get();
     if (ctx.params.task) { F.task(ctx.params.task); ctx.params.task = null; }
     const open = st().tasks().filter((t) => !t.done);
-    const current = open.find((t) => t.key === f.task);
+    const current = focusTarget(f.task);
     const R = 108, C = 2 * Math.PI * R;
     const svg = document.createElementNS(SVG, "svg");
     svg.setAttribute("viewBox", "0 0 240 240"); svg.setAttribute("aria-hidden", "true"); svg.setAttribute("class", "ring");
@@ -993,9 +1005,12 @@
     };
     paintRing();
     if (F.running()) { const iv = setInterval(() => { if (!time.isConnected) return clearInterval(iv); paintRing(); }, 1000); }
+    const opt = (value, label) => h("option", { value, ...(value === f.task ? { selected: true } : {}) }, label);
+    const group = (label, opts) => (opts.length ? h("optgroup", { label }, ...opts) : null);
     const pick = h("select", { class: "select", "aria-label": "What are you working on?" },
       h("option", { value: "" }, "Nothing picked"),
-      ...open.slice(0, 40).map((t) => h("option", { value: t.key, ...(t.key === f.task ? { selected: true } : {}) }, `${t.title}${t.courseId ? " · " + st().short(t.courseId) : ""}`)));
+      group("Courses", visibleCourses().map((c) => opt(`course:${c.id}`, st().short(c.id)))),
+      group("To-do", open.slice(0, 40).map((t) => opt(t.key, `${t.title}${t.courseId ? " · " + st().short(t.courseId) : ""}`))));
     pick.addEventListener("change", () => { F.task(pick.value); ctx.go("focus"); });
     const mins = h("input", { class: "input", type: "number", min: 5, max: 120, step: 5, value: S().focusMinutes || 25, style: { width: "72px" }, "aria-label": "Focus length in minutes" });
     mins.addEventListener("change", () => { const m = Math.min(120, Math.max(5, Number(mins.value) || 25)); Commons.save({ focusMinutes: m }).then(() => { if (f.mode === "focus" && !F.running()) F.reset(); }); });
@@ -1010,9 +1025,9 @@
           h("button", { class: "btn big", type: "button", onclick: () => (running ? F.pause() : F.start()) }, K.icon(running ? "pause" : "play", 16), running ? "Pause" : F.remaining() < F.total() ? "Resume" : "Start"),
           h("button", { class: "btn ghost big", type: "button", onclick: () => F.reset(), disabled: !running && F.remaining() === F.total() }, "Reset")),
         h("section", { class: "card focus__opts" },
-          h("label", { class: "field" }, h("span", { class: "field__text" }, h("strong", {}, "Working on")), pick),
+          h("label", { class: "field" }, h("span", { class: "field__text" }, h("strong", {}, "Working on"), h("span", {}, "A course or an assignment")), pick),
           h("label", { class: "field" }, h("span", { class: "field__text" }, h("strong", {}, "Focus length")), h("span", { class: "inline" }, mins, h("span", { class: "muted small" }, "min"))),
-          current?.url ? h("div", { class: "field" }, h("span", { class: "field__text" }, h("span", {}, "The timer keeps going while you work in Canvas.")), h("a", { class: "btn small ghost", href: current.url }, "Open assignment")) : null)));
+          current?.url ? h("div", { class: "field" }, h("span", { class: "field__text" }, h("span", {}, "The timer keeps going while you work in Canvas.")), h("a", { class: "btn small ghost", href: current.url }, current.open)) : null)));
   };
 
   // ---------------- notes ----------------
