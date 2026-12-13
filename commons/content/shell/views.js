@@ -232,7 +232,8 @@
       todo: () => h("section", { class: "hs-todo", "aria-label": "To-do" }, tabs, s.status === "loading" ? skeletonRows() : list, state.tab !== "done" ? [addBtn, addForm] : null),
       progress: () => weekPlan(ctx, state, all),
       quicknote: () => quickNoteCard(ctx),
-      gpatrend: () => gpaTrendCard(ctx),
+      gpatrend: (wide) => gpaTrendCard(ctx, wide && (L.side.length || custom ? [620, 170] : [940, 200])),
+      termgoal: () => termGoalCard(ctx, state),
       calendar: () => miniCalendar(state, all),
       grades: () => graded.length ? h("section", { class: "card", "aria-label": "Grades" },
         h("div", { class: "card__head" }, h("h3", {}, "Grades"), h("button", { class: "linkbtn", type: "button", onclick: () => ctx.go("grades") }, "All grades", K.icon("chevron", 14))),
@@ -255,31 +256,39 @@
     const L = homeLayout();
     const custom = !!ctx.state.customize;
     const save = (next) => Commons.save({ homeLayout: next });
+    const without = (id) => ({ main: L.main.filter((x) => x !== id), side: L.side.filter((x) => x !== id), wide: L.wide });
     const move = (id, col, idx) => {
-      const next = { main: L.main.filter((x) => x !== id), side: L.side.filter((x) => x !== id) };
+      const next = without(id);
       next[col].splice(Math.max(0, Math.min(idx, next[col].length)), 0, id);
       save(next);
     };
-    const hide = (id) => save({ main: L.main.filter((x) => x !== id), side: L.side.filter((x) => x !== id) });
+    const hide = (id) => save(without(id));
+    const setWide = (id, on) => save({ ...L, wide: on ? [...L.wide, id] : L.wide.filter((x) => x !== id) });
     const iconBtn = (ic, label, disabled, fn) => h("button", { class: "iconbtn", type: "button", "aria-label": label, title: label, disabled: disabled || null, onclick: fn }, K.icon(ic, 15));
-    const wrap = (id, col, i, len) => {
-      let el = build[id]();
-      if (!custom) return el;
+    const nothing = { grades: !graded.length, announcements: !anns.length };
+    const wrap = (id, col, i, len, full) => {
+      let el = build[id](col === "main" && full);
+      if (!custom) { if (full) el?.classList.add("full"); return el; }
       if (!el) el = h("div", { class: "card hs__empty" }, "Nothing to show here right now");
       const other = col === "main" ? "side" : "main";
-      return h("div", { class: "hs", draggable: "true", "data-id": id },
+      const name = SECTION_NAMES[id];
+      return h("div", { class: `hs${full ? " full" : ""}`, draggable: "true", "data-id": id },
         h("div", { class: "hs__bar" },
-          h("span", { class: "hs__grip", "aria-hidden": "true" }, K.icon("grip", 14)), h("strong", {}, SECTION_NAMES[id]),
+          h("span", { class: "hs__grip", "aria-hidden": "true" }, K.icon("grip", 14)), h("strong", {}, name),
           h("span", { class: "hs__acts" },
-            iconBtn("up", `Move ${SECTION_NAMES[id]} up`, i === 0, () => move(id, col, i - 1)),
-            iconBtn("down", `Move ${SECTION_NAMES[id]} down`, i === len - 1, () => move(id, col, i + 1)),
-            iconBtn("swap", `Move ${SECTION_NAMES[id]} to the ${other === "main" ? "main" : "side"} column`, false, () => move(id, other, 99)),
-            iconBtn("eyeOff", `Hide ${SECTION_NAMES[id]}`, false, () => hide(id)))),
+            iconBtn("up", `Move ${name} earlier`, i === 0, () => move(id, col, i - 1)),
+            iconBtn("down", `Move ${name} later`, i === len - 1, () => move(id, col, i + 1)),
+            col === "main" && id !== "todo" && (!full || L.wide.includes(id)) ? iconBtn(full ? "narrow" : "widen", full ? `Make ${name} half width` : `Make ${name} full width`, false, () => setWide(id, !full)) : null,
+            h("button", { class: "hs__to", type: "button", title: other === "main" ? `Move ${name} under your to-do` : `Move ${name} to the side`, onclick: () => move(id, other, 99) }, K.icon("swap", 14), other === "main" ? "To main" : "To side"),
+            iconBtn("eyeOff", `Hide ${name}`, false, () => hide(id)))),
         el);
     };
     const column = (col, tag, cls) => {
+      const ids = custom ? L[col] : L[col].filter((id) => !nothing[id]);
+      const full = col === "main" ? fullWidth(ids, L.wide) : new Set();
       const el = h(tag, { class: `${cls} hcol`, "data-col": col, "aria-label": col === "side" ? "At a glance" : null },
-        ...L[col].map((id, i, arr) => wrap(id, col, i, arr.length)));
+        ...ids.map((id, i, arr) => wrap(id, col, i, arr.length, full.has(id))),
+        custom ? h("div", { class: "hs__zone", "aria-hidden": "true" }, col === "main" ? "Drop here to put it under your to-do" : "Drop here for the side column") : null);
       if (custom) dragColumn(el, col, L, move);
       return el;
     };
@@ -296,24 +305,41 @@
         h("button", { class: `btn ${custom ? "" : "ghost"} small`, type: "button", "aria-pressed": String(custom), onclick: () => { ctx.state.customize = !custom; ctx.render(); } },
           K.icon(custom ? "check" : "layout", 15), custom ? "Done" : "Customize")),
       custom ? h("div", { class: "hs__tray" },
-        h("span", { class: "hs__hint" }, "Drag sections between columns, or use the arrows."),
-        hidden.length ? h("span", { class: "hs__hidden" }, h("span", { class: "muted" }, "Add:"), ...hidden.map((id) => h("button", { class: "chip", type: "button", onclick: () => move(id, id === "todo" ? "main" : "side", 99) }, K.icon("plus", 13), SECTION_NAMES[id]))) : null,
+        h("span", { class: "hs__hint" }, "Drag any section anywhere, including under your to-do. Added sections start there."),
+        hidden.length ? h("span", { class: "hs__hidden" }, h("span", { class: "muted" }, "Add:"), ...hidden.map((id) => h("button", { class: "chip", type: "button", onclick: () => move(id, "main", id === "todo" ? 0 : 99) }, K.icon("plus", 13), SECTION_NAMES[id]))) : null,
         h("button", { class: "linkbtn", type: "button", onclick: () => save(CommonsSettings.DEFAULTS.homeLayout) }, "Reset layout")) : null,
       h("div", { class: `grid-main${solo ? " solo" : ""}` }, L.main.length || custom ? mainCol : null, L.side.length || custom ? sideCol : null));
   };
 
   // ---------------- home sections ----------------
-  const SECTION_NAMES = { todo: "To-do", progress: "This week", calendar: "Calendar", grades: "Grades", announcements: "Announcements", quicknote: "Quick note", gpatrend: "GPA trend", focus: "Focus timer", notes: "Recent notes" };
+  const SECTION_NAMES = { todo: "To-do", progress: "This week", calendar: "Calendar", grades: "Grades", announcements: "Announcements", quicknote: "Quick note", gpatrend: "GPA trend", termgoal: "Term goal", focus: "Focus timer", notes: "Recent notes" };
   function homeLayout() {
     const raw = S().homeLayout || CommonsSettings.DEFAULTS.homeLayout;
     const seen = new Set();
     const clean = (a) => (Array.isArray(a) ? a : []).filter((id) => SECTION_NAMES[id] && !seen.has(id) && seen.add(id));
-    return { main: clean(raw.main), side: clean(raw.side) };
+    return { main: clean(raw.main), side: clean(raw.side), wide: (Array.isArray(raw.wide) ? raw.wide : []).filter((id) => SECTION_NAMES[id]) };
   }
-  // Native drag and drop between the two columns; a line shows where it lands.
+  // In the main column sections sit two to a row. The to-do, anything set wide, and one left without a partner take the full row.
+  function fullWidth(ids, wide) {
+    const full = new Set();
+    let open = null;
+    for (const id of ids) {
+      if (id === "todo" || wide.includes(id)) { if (open) full.add(open); open = null; full.add(id); }
+      else open = open ? null : id;
+    }
+    if (open) full.add(open);
+    return full;
+  }
+  // Native drag and drop. A line marks where the section lands; nothing shifts while dragging.
   let dragId = null;
   function dragColumn(col, name, L, move) {
-    const line = () => col.querySelector(".hs__drop") || h("div", { class: "hs__drop", "aria-hidden": "true" });
+    const clear = () => col.getRootNode().querySelectorAll(".drop-x, .drop-y, .hs__zone.on").forEach((d) => d.classList.remove("drop-x", "drop-y", "on"));
+    const target = (e) => [...col.querySelectorAll(":scope > .hs")].filter((c) => c.dataset.id !== dragId).find((c) => {
+      const r = c.getBoundingClientRect();
+      if (e.clientY < r.top) return true;
+      const half = r.width < col.clientWidth * 0.7;
+      return half ? e.clientY < r.bottom && e.clientX < r.left + r.width / 2 : e.clientY < r.top + r.height / 2;
+    });
     col.addEventListener("dragstart", (e) => {
       const card = e.target.closest?.(".hs");
       if (!card) return;
@@ -322,22 +348,22 @@
       e.dataTransfer.setData("text/plain", dragId);
       requestAnimationFrame(() => card.classList.add("dragging"));
     });
-    col.addEventListener("dragend", (e) => { e.target.closest?.(".hs")?.classList.remove("dragging"); col.getRootNode().querySelectorAll(".hs__drop").forEach((d) => d.remove()); dragId = null; });
+    col.addEventListener("dragend", (e) => { e.target.closest?.(".hs")?.classList.remove("dragging"); clear(); dragId = null; });
     col.addEventListener("dragover", (e) => {
       if (!dragId) return;
       e.preventDefault();
-      const after = [...col.querySelectorAll(":scope > .hs:not(.dragging)")].find((c) => { const r = c.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
-      col.getRootNode().querySelectorAll(".hs__drop").forEach((d) => { if (d.parentNode !== col) d.remove(); });
-      const l = line();
-      if (after) { if (l.nextSibling !== after) col.insertBefore(l, after); } else if (col.lastElementChild !== l) col.append(l);
+      const before = target(e);
+      clear();
+      if (before) before.classList.add(before.getBoundingClientRect().width < col.clientWidth * 0.7 ? "drop-x" : "drop-y");
+      else col.querySelector(".hs__zone")?.classList.add("on");
     });
     col.addEventListener("drop", (e) => {
       if (!dragId) return;
       e.preventDefault();
-      const l = col.querySelector(".hs__drop");
-      const idx = l ? [...col.children].filter((c) => c.classList.contains("hs") && !c.classList.contains("dragging") || c === l).indexOf(l) : L[name].length;
-      l?.remove();
-      move(dragId, name, idx);
+      const before = target(e);
+      const rest = L[name].filter((x) => x !== dragId);
+      clear();
+      move(dragId, name, before ? rest.indexOf(before.dataset.id) : rest.length);
       dragId = null;
     });
   }
@@ -716,12 +742,12 @@
         trend.length === 1 ? h("span", { class: "muted" }, "Your trend grows as each term ends.") : null));
   }
 
-  function gpaTrendCard(ctx) {
+  function gpaTrendCard(ctx, size) {
     const g = gpaSummary();
     return h("section", { class: "card", "aria-label": "GPA trend" },
       h("div", { class: "card__head" }, h("h3", {}, "GPA trend"),
         h("button", { class: "linkbtn", type: "button", onclick: () => ctx.go("grades", { tab: "gpa" }) }, g.cumulative != null ? `${g.cumulative.toFixed(2)} cumulative` : "Add terms", K.icon("chevron", 14))),
-      h("div", { class: "card__body" }, gpaTrendChart(g.trend, Number(S().gpaGoal) || 0)));
+      h("div", { class: "card__body" }, gpaTrendChart(g.trend, Number(S().gpaGoal) || 0, ...(size || []))));
   }
 
   // Term goal: the GPA you're aiming for this term, how close you are, and the smallest grade bumps that get you there.
@@ -1103,7 +1129,7 @@
         field("To-do style", null, seg("todoStyle", [["list", "List"], ["cards", "Cards"]], "To-do style")),
         field("Spacing", null, seg("density", [["comfortable", "Comfortable"], ["compact", "Compact"]], "Spacing")),
         field("Corner roundness", null, round),
-        field("Home sections", "Move, hide or add sections like Progress and Focus.",
+        field("Home sections", "Move, hide or add sections like Quick note and GPA trend, in the main area or the side.",
           h("button", { class: "btn small ghost", type: "button", onclick: () => { ctx.closeSettings(); ctx.go("overview", { customize: true }); } }, K.icon("layout", 14), "Arrange Home"))),
     ];
   }

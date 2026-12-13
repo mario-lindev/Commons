@@ -107,7 +107,7 @@ kbd { padding: 0 6px; border: 1px solid var(--c-line); border-radius: 4px; backg
 .empty strong { color: var(--c-ink); font-size: 14px; font-weight: 600; }
 .empty .i { color: color-mix(in oklab, var(--c-muted) 60%, transparent); margin-bottom: 4px; }
 .grid-main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 32px; align-items: start; }
-.stack { display: grid; gap: 24px; align-content: start; }
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-content: start; }
 @media (max-width: 1180px) { .grid-main { grid-template-columns: minmax(0, 1fr) 288px; gap: 24px; } }
 @media (max-width: 1000px) { .grid-main { grid-template-columns: 1fr; } }
 
@@ -327,6 +327,9 @@ kbd { padding: 0 6px; border: 1px solid var(--c-line); border-radius: 4px; backg
 .grid-main.solo { grid-template-columns: minmax(0, 1fr); }
 .grid-main.solo > .stack[data-col="side"] { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
 .hcol { min-height: 40px; }
+.hcol[data-col="main"] { grid-template-columns: repeat(auto-fit, minmax(max(270px, calc(50% - 12px)), 1fr)); }
+.hcol[data-col="main"] > .full { grid-column: 1 / -1; }
+.hcol > * { min-width: 0; }
 
 /* ---------- customize home ---------- */
 .seg.small button { height: 24px; padding: 0 10px; font-size: 12px; }
@@ -340,7 +343,16 @@ kbd { padding: 0 6px; border: 1px solid var(--c-line); border-radius: 4px; backg
 .hs__acts { display: inline-flex; gap: 2px; }
 .hs__acts .iconbtn { width: 24px; height: 24px; }
 .hs__acts .iconbtn:disabled { opacity: .3; pointer-events: none; }
-.hs__drop { height: 3px; border-radius: 3px; background: var(--c-accent); margin: -2px 0; }
+.hs { position: relative; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr); }
+.drop-x::before, .drop-y::before { content: ""; position: absolute; background: var(--c-accent); border-radius: 3px; }
+.drop-x::before { left: -10px; top: 0; bottom: 0; width: 3px; }
+.drop-y::before { top: -10px; left: 0; right: 0; height: 3px; }
+.hs__to { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 7px; border: 0; border-radius: var(--r-sm); background: none; color: var(--c-ink2); font: inherit; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.hs__to:hover { background: var(--c-surface); color: var(--c-accent); }
+.hs__zone { grid-column: 1 / -1; display: grid; place-items: center; min-height: 56px; border-radius: var(--r-md); color: var(--c-muted); font-size: 12.5px; text-align: center; padding: 0 12px; transition: background .15s, color .15s; }
+.hs__zone.on { background: color-mix(in oklab, var(--c-accent) 12%, transparent); color: var(--c-accent); box-shadow: inset 0 0 0 1.5px var(--c-accent); }
+.customizing .grid-main { align-items: stretch; }
+.customizing .hs-todo { max-height: 240px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 65%, transparent); mask-image: linear-gradient(#000 65%, transparent); }
 .hs__empty { padding: 24px 16px; color: var(--c-muted); font-size: 13px; text-align: center; }
 .hs__tray { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; border-radius: var(--r-lg); background: color-mix(in oklab, var(--c-accent) 7%, var(--c-surface)); border: 1px solid color-mix(in oklab, var(--c-accent) 22%, var(--c-line)); font-size: 13px; }
 .hs__hint { color: var(--c-ink2); flex: 1; min-width: 200px; }
@@ -382,6 +394,9 @@ a.wk__title:hover { color: var(--c-accent); }
 .qn__text { width: 100%; min-height: 110px; resize: vertical; border: 0; outline: 0; background: transparent; color: var(--c-ink); font: inherit; font-size: 14px; line-height: 21px; padding: 0; }
 .qn__text::placeholder { color: var(--c-muted); }
 .qn__foot { display: flex; justify-content: flex-end; border-top: 1px solid var(--c-line); padding-top: 8px; margin-top: 6px; }
+.qn { display: flex; flex-direction: column; }
+.qn .card__body { flex: 1; display: flex; flex-direction: column; }
+.qn .qn__text { flex: 1; }
 .qn .card__head h3 .i { color: var(--c-accent); }
 
 /* ---------- GPA trend + term goal ---------- */
