@@ -238,7 +238,7 @@
       grades: () => graded.length ? h("section", { class: "card", "aria-label": "Grades" },
         h("div", { class: "card__head" }, h("h3", {}, "Grades"), h("button", { class: "linkbtn", type: "button", onclick: () => ctx.go("grades") }, "All grades", K.icon("chevron", 14))),
         h("div", { class: "card__body" }, ...graded.map(({ c, g }) => {
-          const letter = g.letter || Commons.letterFor(g.pct, S().gpaScale)?.letter || "";
+          const letter = letterOf(g.pct);
           return h("button", { class: "gl", type: "button", onclick: () => ctx.go("grades", { course: c.id }) },
             h("div", { class: "gl__row" }, dot(c.id), h("span", {}, s.short(c.id)), h("b", {}, letter), h("em", {}, `${g.pct.toFixed(1)}%`)));
         }))) : null,
@@ -519,9 +519,9 @@
         const target = Number(goalIn.value);
         state.goal[cid] = goalIn.value;
         if (!goalIn.value) { goalOut.textContent = "Set a goal to see what you need on the work that's left."; goalOut.className = "wi__answer"; return; }
-        const r = G.neededFor(target, groups, weighted, ov);
+        const r = G.neededFor(Commons.reaches(target), groups, weighted, ov);
         goalOut.className = `wi__answer ${r.impossible ? "bad" : "good"}`;
-        goalOut.textContent = r.none ? (edited ? (t >= target ? `With these scores you'd reach ${target}%.` : `With these scores you'd finish at ${fmtPct(t)}, short of ${target}%.`) : "Everything is graded, so this one is locked in.")
+        goalOut.textContent = r.none ? (edited ? (Commons.roundPct(t) >= target ? `With these scores you'd reach ${target}%.` : `With these scores you'd finish at ${fmtPct(t)}, short of ${target}%.`) : "Everything is graded, so this one is locked in.")
           : r.impossible ? `Out of reach: even 100% on the ${r.count} assignments left won't get you to ${target}%.`
           : r.pct === 0 ? `You've already locked in ${target}%.`
           : `Average ${r.pct.toFixed(1)}% on the ${r.count} assignment${r.count === 1 ? "" : "s"} left.`;
@@ -551,6 +551,7 @@
               h("span", { class: "wi__out" }, input, h("span", {}, `/ ${a.points_possible ?? 0}`)));
             input.addEventListener("input", () => {
               if (input.value === "") delete ov[a.id]; else ov[a.id] = Number(input.value);
+              delete state.pct[cid]; // assignment scores replace a grade typed on the overview
               li.classList.toggle("edited", input.value !== "");
               upd(); paint();
             });
@@ -578,8 +579,8 @@
     const cfg = S();
     return visibleCourses().map((c) => {
       const id = String(c.id), g = s.grade(id);
-      const l = g ? G.rowFor(g.letter, g.pct, cfg.gpaScale) : null;
-      return { id, name: s.short(id), pct: g?.pct ?? null, letter: g?.letter || l?.letter, points: g ? l?.points : null,
+      const l = g ? Commons.letterFor(g.pct, cfg.gpaScale) : null;
+      return { id, name: s.short(id), pct: g?.pct ?? null, letter: l?.letter, points: g ? l?.points : null,
         weight: G.levelOf(c.name, c.original_name, c.course_code, cfg.cardNicknames?.[id]), credits: G.creditsOf(cfg, id) };
     });
   }
@@ -713,18 +714,19 @@
   function gpaSummary() {
     const terms = syncTerms();
     const current = terms.find((t) => t.auto && !t.final) || null;
-    const total = (view) => {
-      let sum = 0, credits = 0;
-      const trend = [];
-      for (const t of terms) {
-        const cr = Number(t.credits) || 0, gpa = termGpa(t, view);
-        if (!cr || gpa == null) continue;
-        sum += gpa * cr; credits += cr;
-        trend.push({ name: t.name, term: gpa, cum: sum / credits, current: t === current });
-      }
-      return { cumulative: credits ? sum / credits : null, credits, trend };
-    };
-    return { terms, current, w: total("w"), uw: total("uw") };
+    return { terms, current, w: totalTerms(terms, "w", current), uw: totalTerms(terms, "uw", current) };
+  }
+  // Cumulative GPA for a list of terms, and the running line behind it.
+  function totalTerms(terms, view, current) {
+    let sum = 0, credits = 0;
+    const trend = [];
+    for (const t of terms) {
+      const cr = Number(t.credits) || 0, gpa = termGpa(t, view);
+      if (!cr || gpa == null) continue;
+      sum += gpa * cr; credits += cr;
+      trend.push({ name: t.name, term: gpa, cum: sum / credits, current: t === current });
+    }
+    return { cumulative: credits ? sum / credits : null, credits, trend };
   }
 
   const cumulativeText = (g) => `${g.w.cumulative.toFixed(2)} W · ${g.uw.cumulative.toFixed(2)} UW`;
@@ -800,15 +802,15 @@
         let best = null;
         for (const x of sim) {
           if (x.pct == null || x.points == null || x.weight === "none" || !x.credits) continue;
-          const next = scale.find((l) => l.min > x.pct && l.points > x.points);
+          const next = scale.find((l) => l.min > Commons.roundPct(x.pct) && l.points > x.points);
           if (!next) continue;
-          const gap = next.min - x.pct;
+          const gap = Commons.reaches(next.min) - x.pct;
           if (!best || gap < best.gap) best = { x, next, gap };
         }
         if (!best) { reachable = false; break; }
         const orig = rows.find((o) => o.id === best.x.id);
-        best.x.pct = best.next.min; best.x.points = best.next.points;
-        bumps.set(best.x.id, { name: orig.name, id: orig.id, letter: best.next.letter, gap: best.next.min - orig.pct });
+        best.x.pct = Commons.reaches(best.next.min); best.x.points = best.next.points;
+        bumps.set(best.x.id, { name: orig.name, id: orig.id, letter: best.next.letter, gap: Commons.reaches(best.next.min) - orig.pct });
       }
       plan = [...bumps.values()];
     }
@@ -841,7 +843,7 @@
     const times = new Set();
     for (const g of groups) for (const a of g.assignments || []) {
       if (a.submission?.score == null || a.submission?.excused || a.omit_from_final_grade) continue;
-      const t = dateOf(a); if (!isNaN(t)) times.add(t);
+      const t = dateOf(a); if (t < Date.now()) times.add(t); // work graded before its due date is covered by today's point
     }
     const out = [...times].sort((x, y) => x - y).map((t) => ({ t, v: G.totalScore(groups.map((g) => ({ ...g, assignments: (g.assignments || []).filter((a) => dateOf(a) <= t) })), weighted) })).filter((p) => p.v != null);
     const real = G.totalScore(groups, weighted);
@@ -921,28 +923,75 @@
         gpaTrendChart(ctx, sum, 620, 170)));
     const seg = h("div", { class: "seg small", role: "radiogroup", "aria-label": "Show" }, ...[["real", "Real grades"], ["whatif", "What-if"]].map(([k, l]) =>
       h("button", { type: "button", role: "radio", "aria-checked": String((state.mode || "real") === k), onclick: () => { state.mode = k; ctx.render(); } }, l)));
-    const anyWi = Object.values(state.overrides).some((o) => Object.keys(o).length);
 
-    const loads = [];
+    // Overall what-if: this term's and cumulative GPA with every changed grade counted in.
+    const tried = {}; // course id → what-if percent
+    const totals = h("section", { class: "card wiall", "aria-label": "What-if GPA", "aria-live": "polite" });
+    const paintTotals = () => {
+      if (!whatIf) return;
+      const rows = gpaRows();
+      const calc = (list) => { const r = G.computeGpa(list, { ...cfg, gpaPrior: {} }); return { w: r.gpa, uw: r.unweighted, credits: r.credits }; };
+      const was = calc(rows);
+      const now = calc(rows.map((r) => (tried[r.id] == null ? r : { ...r, pct: tried[r.id], points: Commons.letterFor(tried[r.id], cfg.gpaScale)?.points })));
+      const live = { ...(sum.current || { name: "This term" }), gpa: now.uw, weighted: now.w, credits: now.credits };
+      const terms = sum.current ? sum.terms.map((t) => (t === sum.current ? live : t)) : [...sum.terms, live];
+      const n = Object.values(tried).filter((v) => v != null).length;
+      const stat = (label, val, before) => {
+        const diff = val != null && before != null ? Math.round(val * 100) / 100 - Math.round(before * 100) / 100 : 0;
+        return h("div", { class: "wiall__stat" }, h("span", {}, label), h("strong", {}, val == null ? "—" : val.toFixed(2)),
+          h("em", { class: diff > 0.001 ? "up" : diff < -0.001 ? "down" : "" }, Math.abs(diff) > 0.001 ? `${diff > 0 ? "+" : "−"}${Math.abs(diff).toFixed(2)}` : "No change"));
+      };
+      const goal = gpaGoal();
+      totals.replaceChildren(
+        h("div", { class: "wiall__head" },
+          h("div", {}, h("h3", {}, "What-if GPA"), h("p", {}, !n ? "Click a class's percent to change it, or open a class to try assignment scores."
+            : `${n} class${n === 1 ? "" : "es"} changed.${goal && now.uw != null ? (now.uw >= goal - 1e-9 ? ` Reaches your ${goal} goal.` : ` ${(goal - now.uw).toFixed(2)} short of your ${goal} goal.`) : ""}`)),
+          n ? h("button", { class: "btn small ghost", type: "button", onclick: () => { state.pct = {}; for (const k of Object.keys(state.overrides)) delete state.overrides[k]; ctx.render(); } }, "Reset all") : null),
+        h("div", { class: "wiall__stats" },
+          stat("Unweighted, this term", now.uw, was.uw), stat("Weighted, this term", now.w, was.w),
+          stat("Cumulative weighted", totalTerms(terms, "w").cumulative, sum.w.cumulative), stat("Cumulative unweighted", totalTerms(terms, "uw").cumulative, sum.uw.cumulative)));
+    };
+
+    const painters = [];
     const cards = courses.map((c) => {
       const id = String(c.id), color = s.color(id), g = s.grade(id);
       const ov = state.overrides[id] || {};
-      const edited = Object.keys(ov).length > 0;
-      const pctEl = h("span", { class: "gcard__pct" }, g ? fmtPct(g.pct) : "—");
-      const letterEl = h("span", { class: "gcard__letter" }, g ? (g.letter || letterOf(g.pct)) : "");
+      const edited = () => Object.keys(ov).length > 0;
+      let data = null; // assignments, once loaded
+      const letterEl = h("span", { class: "gcard__letter" });
+      const pctEl = whatIf
+        ? h("button", { class: "gcard__pct edit", type: "button", title: "Change this grade", onclick: () => edit() })
+        : h("span", { class: "gcard__pct" });
+      const pctIn = h("input", { class: "input gcard__pctin", type: "number", min: 0, max: 150, step: "any", inputmode: "decimal", hidden: true, "aria-label": `What-if percent for ${s.short(id)}` });
+      const undo = h("button", { class: "linkbtn", type: "button", hidden: true, onclick: () => { delete state.pct[id]; for (const k of Object.keys(ov)) delete ov[k]; paintCard(); } }, "Undo");
+      const close = () => { pctIn.onblur = null; pctIn.hidden = true; pctEl.hidden = false; paintCard(); };
+      const edit = () => {
+        const before = state.pct[id];
+        pctIn.value = shown() == null ? "" : String(+shown().toFixed(1));
+        pctEl.hidden = true; pctIn.hidden = false; pctIn.focus(); pctIn.select();
+        pctIn.oninput = () => {
+          if (pctIn.value === "") delete state.pct[id]; else state.pct[id] = Math.max(0, Math.min(150, Number(pctIn.value) || 0));
+          paintCard();
+        };
+        pctIn.onkeydown = (e) => {
+          if (e.key === "Escape") { e.stopPropagation(); if (before == null) delete state.pct[id]; else state.pct[id] = before; }
+          if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); close(); pctEl.focus(); }
+        };
+        pctIn.onblur = close;
+      };
       const lbl = h("span", { class: "gcard__lbl" }, "Current grade");
       const chart = h("div", { class: "gcard__chart" }, h("div", { class: "skeleton", style: { height: "96px" } }));
       const goalBox = h("div", { class: "gcard__goal" });
       const open = () => ctx.go("grades", { course: id });
-      const card = h("article", { class: `gcard${whatIf && edited ? " wi-on" : ""}`, style: { "--cc": color }, tabindex: "0", "aria-label": `${s.short(id)} grade`,
+      const card = h("article", { class: "gcard", style: { "--cc": color }, tabindex: "0", "aria-label": `${s.short(id)} grade`,
         onclick: (e) => { if (!e.target.closest("button,input,a,form")) open(); },
         onkeydown: (e) => { if (e.key === "Enter" && e.target === card) open(); } },
         h("div", { class: "gcard__top" }, dot(id), h("strong", { class: "gcard__name" }, s.short(id)),
           h("button", { class: "iconbtn", type: "button", "aria-label": `What-if for ${s.short(id)}`, title: "Try scores", onclick: open }, K.icon("arrowRight", 15))),
-        h("div", { class: "gcard__score" }, h("div", {}, pctEl, lbl), letterEl),
+        h("div", { class: "gcard__score" }, h("div", {}, pctEl, pctIn, h("div", { class: "gcard__sub" }, lbl, undo)), letterEl),
         chart, goalBox);
 
-      const paintGoal = (cur, groups, weighted) => {
+      const paintGoal = (cur) => {
         const goal = cfg.gradeGoals?.[id];
         if (goal == null || goal === "") {
           const input = h("input", { class: "input", type: "number", min: 0, max: 150, step: 0.5, placeholder: "90", "aria-label": `Goal for ${s.short(id)}, percent` });
@@ -952,11 +1001,11 @@
           goalBox.replaceChildren(btn, form);
           return;
         }
-        const reached = cur != null && cur >= goal;
+        const reached = cur != null && Commons.roundPct(cur) >= goal;
         const frac = cur == null ? 0 : Math.max(0, Math.min(1, cur / goal));
         let need = "";
-        if (!reached && groups) {
-          const n = G.neededFor(goal, groups, weighted, edited && whatIf ? ov : {});
+        if (!reached && data && !(whatIf && state.pct[id] != null)) {
+          const n = G.neededFor(Commons.reaches(goal), data.groups, data.weighted, whatIf ? ov : {});
           need = n.impossible ? "Out of reach with what's left" : n.none ? "Everything's graded" : n.pct > 100 ? `Needs extra credit on the ${n.count} left` : `Average ${n.pct.toFixed(0)}% on the ${n.count} left`;
         }
         goalBox.replaceChildren(
@@ -967,33 +1016,42 @@
             need ? h("span", { class: "muted" }, need) : null),
           h("button", { class: "linkbtn gcard__editgoal", type: "button", onclick: () => { const g2 = { ...S().gradeGoals }; delete g2[id]; Commons.save({ gradeGoals: g2 }).then(() => ctx.render()); } }, "Change goal"));
       };
-      paintGoal(g?.pct ?? null);
-
-      loads.push(loadCourseGrades(id).then(({ groups, weighted }) => {
-        const series = courseSeries(groups, weighted);
-        const real = G.totalScore(groups, weighted) ?? g?.pct ?? null;
-        const proj = whatIf && edited ? G.totalScore(groups, weighted, ov) : null;
-        const cur = proj ?? real;
-        pctEl.textContent = fmtPct(cur);
-        letterEl.textContent = cur == null ? "" : letterOf(cur);
-        lbl.textContent = proj != null ? `What-if, ${proj - real >= 0 ? "+" : ""}${(proj - real).toFixed(1)} from real` : whatIf ? "No what-if scores yet" : "Current grade";
-        chart.replaceChildren(spark(series, { color, projected: proj }));
-        paintGoal(cur, groups, weighted);
-        return series;
-      }).catch(() => { chart.replaceChildren(h("div", { class: "spark spark--empty" }, "Couldn't load assignments")); return []; }));
+      const real = () => g?.pct ?? (data && G.totalScore(data.groups, data.weighted)) ?? null; // Canvas's own total first, the one GPA uses
+      const trial = () => (!whatIf ? null : state.pct[id] ?? (data && edited() ? G.totalScore(data.groups, data.weighted, ov) : null));
+      const shown = () => trial() ?? real();
+      const paintCard = () => {
+        const was = real(), proj = trial(), cur = proj ?? was;
+        tried[id] = proj;
+        pctEl.textContent = cur == null ? (whatIf ? "Add" : "—") : fmtPct(cur);
+        letterEl.textContent = letterOf(cur);
+        letterEl.hidden = cur == null;
+        undo.hidden = proj == null;
+        card.classList.toggle("wi-on", proj != null);
+        lbl.textContent = proj == null ? "Current grade" : was == null ? "What-if grade" : `What-if, ${proj - was >= 0 ? "+" : ""}${(proj - was).toFixed(1)} from real`;
+        if (data) chart.replaceChildren(spark(data.series, { color, projected: proj }));
+        paintGoal(cur);
+        paintTotals();
+      };
+      painters.push(paintCard);
+      loadCourseGrades(id).then(({ groups, weighted }) => {
+        data = { groups, weighted, series: courseSeries(groups, weighted) };
+        if (g && data.series.length) data.series.at(-1).v = g.pct;
+        paintCard();
+      }).catch(() => chart.replaceChildren(h("div", { class: "spark spark--empty" }, "Couldn't load assignments")));
       return card;
     });
+    painters.forEach((f) => f());
 
     return h("div", { class: "gov" }, tiles,
-      h("div", { class: "gov__head" }, h("h2", {}, "Your classes"), seg,
-        whatIf && !anyWi ? h("span", { class: "muted small" }, "Open a class to type what-if scores; they show up here.") : null),
+      h("div", { class: "gov__head" }, h("h2", {}, "Your classes"), seg),
+      whatIf && courses.length ? totals : null,
       courses.length ? h("div", { class: "gcards" }, ...cards) : h("p", { class: "empty" }, s.status === "loading" ? "Loading…" : "No courses yet."));
   }
 
   views.grades = function (ctx) {
     const s = st();
     const courses = visibleCourses();
-    const state = ctx.state.grades ||= { tab: "overview", mode: "real", course: null, overrides: {}, goal: {} };
+    const state = ctx.state.grades ||= { tab: "overview", mode: "real", course: null, overrides: {}, pct: {}, goal: {} };
     if (ctx.params.course) { state.course = String(ctx.params.course); state.tab = "whatif"; ctx.params.course = null; }
     if (ctx.params.tab) { state.tab = ctx.params.tab; ctx.params.tab = null; }
     if (!state.course || !courses.some((c) => String(c.id) === state.course)) state.course = courses[0] ? String(courses[0].id) : null;
@@ -1008,10 +1066,10 @@
       if (state.tab === "overview") { body.replaceChildren(gradesOverview({ ...ctx, render: paint }, state)); return; }
       if (!courses.length) { body.replaceChildren(s.status === "loading" ? skeletonRows() : h("p", { class: "empty" }, "No courses yet.")); return; }
       const list = h("nav", { class: "wi__courses", "aria-label": "Courses" }, ...courses.map((c) => {
-        const id = String(c.id), g = s.grade(id), edited = Object.keys(state.overrides[id] || {}).length;
+        const id = String(c.id), g = s.grade(id), edited = state.pct[id] != null || Object.keys(state.overrides[id] || {}).length;
         return h("button", { type: "button", class: "wi__course", "aria-current": id === state.course ? "true" : null, onclick: () => { state.course = id; paint(); } },
           dot(id), h("span", { class: "wi__cname" }, s.short(id)), edited ? h("span", { class: "wi__dotedit", title: "Has what-if changes" }) : null,
-          h("span", { class: "wi__cgrade" }, g ? (g.letter || letterOf(g.pct) || fmtPct(g.pct)) : "–"));
+          h("span", { class: "wi__cgrade" }, g ? letterOf(g.pct) || fmtPct(g.pct) : "–"));
       }));
       body.replaceChildren(h("div", { class: "wi" }, list, whatIfPanel(state.course, state)));
     };

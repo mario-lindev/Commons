@@ -93,9 +93,13 @@
     return { label: d.toLocaleDateString([], { month: "short", day: "numeric" }), tone: "far" };
   }
 
+  // Grades round to the nearest whole percent, .5 up, so 89.5 counts as 90.
+  const roundPct = (pct) => Math.floor(Number(pct) + 0.5 + 1e-9);
+  // The lowest percent that rounds up to a cut-off or goal.
+  const reaches = (min) => Math.ceil(Number(min)) - 0.5;
   function letterFor(pct, scale) {
     if (pct == null || isNaN(pct)) return null;
-    const row = [...scale].sort((a, b) => b.min - a.min).find((r) => pct >= r.min);
+    const row = [...scale].sort((a, b) => b.min - a.min).find((r) => roundPct(pct) >= r.min);
     return row || scale[scale.length - 1];
   }
 
@@ -146,7 +150,7 @@
   }
 
   window.Commons = {
-    feature, h, waitFor, styleTag, escapeHtml, relativeDue, letterFor, page,
+    feature, h, waitFor, styleTag, escapeHtml, relativeDue, letterFor, roundPct, reaches, page,
     get settings() { return state.settings; },
     save: (patch) => { Object.assign(state.settings, patch); return CommonsSettings.set(patch); },
     boot,

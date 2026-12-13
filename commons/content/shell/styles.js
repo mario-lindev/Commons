@@ -7,14 +7,14 @@ window.CommonsShellCSS = String.raw`
 .app {
   --rail-w: 240px; --r-sm: 6px; --r-md: 8px; --r-lg: 12px;
   --ease: cubic-bezier(.16, 1, .3, 1);
-  --danger: #d1242f; --danger-soft: color-mix(in oklab, #d1242f 10%, var(--c-surface));
+  --ok: #1a7f37; --danger: #d1242f; --danger-soft: color-mix(in oklab, #d1242f 10%, var(--c-surface));
   --check: color-mix(in oklab, var(--c-muted) 55%, var(--c-surface));
   --shadow-sm: 0 1px 2px rgba(31, 35, 40, .06);
   --shadow-lg: 0 16px 48px rgba(31, 35, 40, .16), 0 2px 6px rgba(31, 35, 40, .06);
   font: 400 14px/20px var(--c-font, "Inter"), system-ui, -apple-system, "Segoe UI", sans-serif;
   font-feature-settings: "cv11", "ss01"; color: var(--c-ink); -webkit-font-smoothing: antialiased; letter-spacing: -.003em;
 }
-.app.dark { --danger: #ff7b72; --danger-soft: color-mix(in oklab, #ff7b72 14%, var(--c-surface)); --shadow-lg: 0 16px 48px rgba(0,0,0,.5), 0 2px 6px rgba(0,0,0,.3); }
+.app.dark { --ok: #57c272; --danger: #ff7b72; --danger-soft: color-mix(in oklab, #ff7b72 14%, var(--c-surface)); --shadow-lg: 0 16px 48px rgba(0,0,0,.5), 0 2px 6px rgba(0,0,0,.3); }
 .app.collapsed { --rail-w: 64px; }
 button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
 button { cursor: pointer; }
@@ -266,7 +266,7 @@ kbd { padding: 0 6px; border: 1px solid var(--c-line); border-radius: 4px; backg
 .wi__stat > span:first-child { font-size: 12px; font-weight: 500; color: var(--c-muted); }
 .wi__big { font-size: 28px; line-height: 36px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .wi__sub { font-size: 13px; color: var(--c-muted); font-variant-numeric: tabular-nums; white-space: pre; }
-.wi__sub.up { color: var(--good, #1a7f37); }
+.wi__sub.up { color: var(--ok); }
 .wi__sub.down { color: var(--danger); }
 .wi__goalin { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 18px; color: var(--c-muted); }
 .wi__goal { width: 88px; font-size: 18px; font-weight: 600; height: 40px; font-variant-numeric: tabular-nums; }
@@ -470,7 +470,7 @@ button.gtile::after { content: ""; position: absolute; right: -36px; bottom: -36
 .gtile__num { font-size: 48px; line-height: 56px; font-weight: 700; letter-spacing: -.04em; font-variant-numeric: tabular-nums; color: var(--c-ink); }
 .gtile--wide .gtile__num { font-size: 32px; line-height: 40px; }
 .gtile__sub { font-size: 12.5px; color: var(--c-ink2); }
-.gtile__sub .up { color: var(--success, #1f9d55); font-weight: 600; }
+.gtile__sub .up { color: var(--ok); font-weight: 600; }
 .gtile__sub .down { color: var(--danger); font-weight: 600; }
 .gtile--wide { grid-template-columns: 190px 1fr; align-items: center; gap: 16px; }
 .gtile__row > div { display: grid; gap: 2px; }
@@ -488,6 +488,22 @@ button.gtile::after { content: ""; position: absolute; right: -36px; bottom: -36
 .gcard__score > div { display: grid; }
 .gcard__pct { font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: var(--c-ink); }
 .gcard__lbl { font-size: 12px; color: var(--c-muted); }
+.gcard__sub { display: flex; align-items: center; gap: 8px; min-height: 18px; }
+.gcard__sub .linkbtn { font-size: 12px; }
+button.gcard__pct.edit { justify-self: start; padding: 0; border: 0; border-bottom: 1.5px dashed color-mix(in oklab, var(--c-accent) 55%, transparent); background: none; font-family: inherit; cursor: text; }
+button.gcard__pct.edit:hover { color: var(--c-accent); border-bottom-style: solid; }
+.gcard__pctin { width: 116px; height: 36px; font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
+.wiall { position: sticky; top: 8px; z-index: 3; display: grid; gap: 12px; padding: 14px 18px 16px; border-color: color-mix(in oklab, var(--c-accent) 35%, var(--c-line)); background: color-mix(in oklab, var(--c-accent) 5%, var(--c-surface)); box-shadow: var(--shadow-sm); }
+.wiall__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; min-height: 30px; }
+.wiall__head h3 { font-size: 15px; font-weight: 650; color: var(--c-ink); }
+.wiall__head p { font-size: 12.5px; color: var(--c-muted); }
+.wiall__stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.wiall__stat { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: baseline; }
+.wiall__stat span { grid-column: 1 / -1; font-size: 12px; color: var(--c-muted); }
+.wiall__stat strong { font-size: 24px; line-height: 30px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--c-ink); }
+.wiall__stat em { font-style: normal; font-size: 12px; font-weight: 500; color: var(--c-muted); }
+.wiall__stat em.up { color: var(--ok); font-weight: 600; }
+.wiall__stat em.down { color: var(--danger); font-weight: 600; }
 .gcard__letter { min-width: 48px; height: 44px; padding: 0 10px; display: grid; place-items: center; border-radius: var(--r-md); font-size: 24px; font-weight: 700; letter-spacing: -.02em;
   color: color-mix(in oklab, var(--cc) 78%, var(--c-ink)); background: color-mix(in oklab, var(--cc) 13%, transparent); }
 .gcard.wi-on .gcard__pct { color: var(--c-accent); }

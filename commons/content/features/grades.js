@@ -20,11 +20,6 @@
   }
   // A 4-point value on the class's own scale: A, B and C gain a point in Honors/AP/IB; D and F don't.
   const pointsOn = (points, level) => (points == null ? null : level === "regular" || level === "none" || points < 2 ? points : points + 1);
-  // The school's own letter wins; otherwise the percent is looked up in the scale.
-  function rowFor(letter, pct, scale) {
-    const l = String(letter || "").trim().toUpperCase().replace("−", "-");
-    return (l && (scale.find((r) => r.letter.toUpperCase() === l) || scale.find((r) => r.letter.toUpperCase() === l[0] && /^[A-F][+-]?$/.test(l)))) || letterFor(pct, scale);
-  }
 
   // ---------------- grade maths ----------------
   function groupScore(group, overrides) {
@@ -97,7 +92,7 @@
         const id = String(c.id);
         const weight = levelOf(c.name, c.original_name, c.course_code, s.cardNicknames?.[id]);
         const credits = creditsOf(s, id);
-        const row = rowFor(e.computed_current_grade, pct, s.gpaScale);
+        const row = letterFor(pct, s.gpaScale);
         return { id, name: c.course_code || c.name, pct, letter: row?.letter, points: pct == null ? null : row?.points, weight, credits };
       });
   }
@@ -261,5 +256,5 @@
     cleanup() { document.querySelector(".commons-whatif")?.remove(); },
   });
 
-  window.CommonsGrades = { totalScore, neededFor, computeGpa, levelOf, pointsOn, rowFor, creditsOf, saveCredits, LEVELS };
+  window.CommonsGrades = { totalScore, neededFor, computeGpa, levelOf, pointsOn, creditsOf, saveCredits, LEVELS };
 })();

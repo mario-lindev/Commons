@@ -33,7 +33,7 @@
 
   function formatGrade(g, s) {
     if (!g || g.pct == null) return null;
-    const letter = g.letter || letterFor(g.pct, s.gpaScale)?.letter;
+    const letter = letterFor(g.pct, s.gpaScale)?.letter;
     const pct = `${Number(g.pct).toFixed(1)}%`;
     if (s.cardGradeFormat === "letter") return letter || pct;
     if (s.cardGradeFormat === "both") return letter ? `${letter} · ${pct}` : pct;
